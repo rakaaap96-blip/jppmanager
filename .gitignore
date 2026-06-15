@@ -1,0 +1,13 @@
+# Aider
+.aider*
+
+# Node
+node_modules/
+dist/
+npm-debug.log
+
+# Tauri / Rust
+target/
+src-tauri/target/
+*.log
+.env

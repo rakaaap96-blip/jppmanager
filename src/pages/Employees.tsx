@@ -1,0 +1,116 @@
+import { invoke } from "@tauri-apps/api/core";
+import { useEffect, useState } from "react";
+import { Plus, Pencil, Trash2 } from "lucide-react";
+import { useAuth } from "../hooks/useAuth";
+import Modal from "../components/Modal";
+import DataTable from "../components/DataTable";
+import type { Column } from "../components/DataTable";
+import type { Employee } from "../types";
+
+const emptyForm = { name: "", phone: "", employee_type: "mechanic", specialization: "", hire_date: "", salary: "" };
+
+const typeLabels: Record<string, string> = { mechanic: "Mekanik", admin: "Admin" };
+
+export default function Employees() {
+  const { admin } = useAuth();
+  const [data, setData] = useState<Employee[]>([]);
+  const [show, setShow] = useState(false);
+  const [edit, setEdit] = useState<Employee | null>(null);
+  const [form, setForm] = useState(emptyForm);
+
+  const load = () => { invoke<Employee[]>("get_employees").then(setData).catch(console.error); };
+  useEffect(load, []);
+
+  const openAdd = () => { setEdit(null); setForm(emptyForm); setShow(true); };
+  const openEdit = (e: Employee) => {
+    setEdit(e);
+    setForm({ name: e.name, phone: e.phone || "", employee_type: e.employee_type, specialization: e.specialization || "", hire_date: e.hire_date || "", salary: String(e.salary) });
+    setShow(true);
+  };
+
+  const save = async () => {
+    try {
+      if (edit) {
+        await invoke("update_employee", { adminId: admin?.id ?? null, id: edit.id, name: form.name, phone: form.phone || null, employeeType: form.employee_type, specialization: form.specialization || null, hireDate: form.hire_date || null, salary: +form.salary || 0 });
+      } else {
+        await invoke("add_employee", { adminId: admin?.id ?? null, name: form.name, phone: form.phone || null, employeeType: form.employee_type, specialization: form.specialization || null, hireDate: form.hire_date || null, salary: +form.salary || 0 });
+      }
+      setShow(false);
+      load();
+    } catch (e) { alert("Gagal menyimpan: " + e); }
+  };
+
+  const remove = async (id: number) => {
+    if (!confirm("Hapus karyawan ini?")) return;
+    try { await invoke("delete_employee", { adminId: admin?.id ?? null, id }); load(); } catch (e) { alert("Gagal menghapus: " + e); }
+  };
+
+  const columns: Column<Employee>[] = [
+    { key: "name", label: "Nama" },
+    { key: "employee_type", label: "Tipe", render: (r) => typeLabels[r.employee_type] || r.employee_type },
+    { key: "phone", label: "Telepon", render: (r) => r.phone || "—" },
+    { key: "specialization", label: "Spesialisasi", render: (r) => r.specialization || "—" },
+    { key: "hire_date", label: "Tgl Masuk", render: (r) => r.hire_date || "—" },
+    { key: "salary", label: "Gaji", render: (r) => "Rp " + (r.salary ?? 0).toLocaleString("id-ID") },
+    {
+      key: "actions", label: "Aksi", sortable: false, searchable: false,
+      render: (r) => (
+        <div style={{ display: "flex", gap: 4 }}>
+          <button className="btn btn-ghost btn-sm" onClick={() => openEdit(r)}><Pencil size={14} /></button>
+          <button className="btn btn-ghost btn-sm" style={{ color: "var(--danger)" }} onClick={() => remove(r.id)}><Trash2 size={14} /></button>
+        </div>
+      ),
+    },
+  ];
+
+  return (
+    <div>
+      <div className="card">
+        <div className="card-header">
+          <h3>Karyawan</h3>
+          <button className="btn btn-primary" onClick={openAdd}><Plus size={16} /> Tambah</button>
+        </div>
+        <DataTable columns={columns} data={data} searchPlaceholder="Cari karyawan..." exportFilename="karyawan" containerClass="compact-table" />
+      </div>
+      <Modal open={show} title={edit ? "Edit Karyawan" : "Tambah Karyawan"} onClose={() => setShow(false)}>
+        <div className="form-row">
+          <div className="form-group">
+            <label>Nama *</label>
+            <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Nama" />
+          </div>
+          <div className="form-group">
+            <label>Telepon</label>
+            <input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="0812-xxxx" />
+          </div>
+        </div>
+        <div className="form-row">
+          <div className="form-group">
+            <label>Tipe</label>
+            <select value={form.employee_type} onChange={(e) => setForm({ ...form, employee_type: e.target.value })}>
+              <option value="mechanic">Mekanik</option>
+              <option value="admin">Admin</option>
+            </select>
+          </div>
+          <div className="form-group">
+            <label>Spesialisasi</label>
+            <input value={form.specialization} onChange={(e) => setForm({ ...form, specialization: e.target.value })} placeholder="Mesin / Electrical / dll" />
+          </div>
+        </div>
+        <div className="form-row">
+          <div className="form-group">
+            <label>Tgl Masuk</label>
+            <input type="date" value={form.hire_date} onChange={(e) => setForm({ ...form, hire_date: e.target.value })} />
+          </div>
+          <div className="form-group">
+            <label>Gaji (Rp)</label>
+            <input type="number" value={form.salary} onChange={(e) => setForm({ ...form, salary: e.target.value })} />
+          </div>
+        </div>
+        <div className="modal-actions">
+          <button className="btn btn-outline" onClick={() => setShow(false)}>Batal</button>
+          <button className="btn btn-primary" onClick={save}>{edit ? "Simpan" : "Tambah"}</button>
+        </div>
+      </Modal>
+    </div>
+  );
+}
