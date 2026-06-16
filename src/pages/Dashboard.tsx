@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { Package, Truck, FileText, AlertTriangle, Wrench, UserCircle, ClipboardList, DollarSign, TrendingUp, Activity, Bell } from "lucide-react";
 import { StatCard, BarChart } from "../components/Charts";
 import type { EnhancedDashboardStats, Reminder } from "../types";
@@ -23,6 +23,13 @@ export default function Dashboard() {
     value: s.stock_out,
     color: "#ef4444",
   }));
+
+  const earlyReminders = reminders.filter((r) => !r.done);
+  const overdueSet = useMemo(() => {
+    // eslint-disable-next-line react-hooks/purity
+    const now = Date.now();
+    return new Set(earlyReminders.filter((r) => new Date(r.remind_at).getTime() < now).map((r) => r.id));
+  }, [earlyReminders]);
 
   return (
     <div>
@@ -84,7 +91,7 @@ export default function Dashboard() {
           {reminders.length > 0 ? (
             <div style={{ fontSize: 13 }}>
               {reminders.filter((r) => !r.done).slice(0, 8).map((r) => {
-                const isOverdue = new Date(r.remind_at).getTime() < Date.now();
+                const isOverdue = overdueSet.has(r.id);
                 return (
                   <div key={r.id} style={{ display: "flex", gap: 12, padding: "8px 0", borderBottom: "1px solid var(--border-light)", alignItems: "center" }}>
                     <span style={{ color: isOverdue ? "var(--danger)" : "var(--warning)", fontSize: 16 }}>{isOverdue ? "⚠" : "⏰"}</span>

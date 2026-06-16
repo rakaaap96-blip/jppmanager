@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useAuth } from "../hooks/useAuth";
 import logoSrc from "../assets/logo.png";
 import {
@@ -41,19 +41,17 @@ function isChildOf(sectionId: string, pageId: string, role: string): boolean {
   return false;
 }
 
-export default function Sidebar({ active, onNavigate, onLogout, collapsed, onToggle }: SidebarProps) {
-  const { admin } = useAuth();
-  const role = admin?.role || "admin";
-
-  const SECTIONS: NavSection[] = [
-    ...(role === "owner"
-      ? [{
-          id: "owner_dashboard",
-          label: "Dashboard Owner",
-          icon: LayoutDashboard,
-          children: [{ id: "owner_dashboard", label: "Dashboard Owner", icon: LayoutDashboard }],
-        }]
-      : []),
+function buildSections(role: string): NavSection[] {
+  const result: NavSection[] = [];
+  if (role === "owner") {
+    result.push({
+      id: "owner_dashboard",
+      label: "Dashboard Owner",
+      icon: LayoutDashboard,
+      children: [{ id: "owner_dashboard", label: "Dashboard Owner", icon: LayoutDashboard }],
+    });
+  }
+  result.push(
     {
       id: "dashboard",
       label: "Dashboard",
@@ -104,11 +102,13 @@ export default function Sidebar({ active, onNavigate, onLogout, collapsed, onTog
         { id: "mechanic_cash_advances", label: "Kasbon Mekanik", icon: DollarSign },
         { id: "mechanic_cash_advance_balance", label: "Saldo Kasbon Mekanik", icon: DollarSign },
         { id: "mechanic_salaries", label: "Gajih Mekanik", icon: DollarSign },
-        ...(role === "owner" ? [
-          { id: "admin_cash_advances", label: "Kasbon Admin", icon: DollarSign } as NavChild,
-          { id: "admin_cash_advance_balance", label: "Saldo Kasbon Admin", icon: DollarSign } as NavChild,
-          { id: "admin_salaries", label: "Gajih Admin", icon: DollarSign } as NavChild,
-        ] : []),
+        ...(role === "owner"
+          ? [
+              { id: "admin_cash_advances", label: "Kasbon Admin", icon: DollarSign } as NavChild,
+              { id: "admin_cash_advance_balance", label: "Saldo Kasbon Admin", icon: DollarSign } as NavChild,
+              { id: "admin_salaries", label: "Gajih Admin", icon: DollarSign } as NavChild,
+            ]
+          : []),
       ],
     },
     {
@@ -130,7 +130,15 @@ export default function Sidebar({ active, onNavigate, onLogout, collapsed, onTog
         { id: "admin", label: "Pengaturan", icon: Settings },
       ],
     },
-  ];
+  );
+  return result;
+}
+
+export default function Sidebar({ active, onNavigate, onLogout, collapsed, onToggle }: SidebarProps) {
+  const { admin } = useAuth();
+  const role = admin?.role || "admin";
+
+  const SECTIONS = useMemo(() => buildSections(role), [role]);
 
   const [openSections, setOpenSections] = useState<Set<string>>(() => {
     const s = new Set<string>();
@@ -142,6 +150,7 @@ export default function Sidebar({ active, onNavigate, onLogout, collapsed, onTog
 
   useEffect(() => {
     if (collapsed) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setOpenSections((prev) => {
       const next = new Set(prev);
       SECTIONS.forEach((sec) => {
@@ -150,7 +159,7 @@ export default function Sidebar({ active, onNavigate, onLogout, collapsed, onTog
       });
       return next;
     });
-  }, [active, role, collapsed]);
+  }, [active, role, collapsed, SECTIONS]);
 
   const toggle = (id: string) => {
     if (collapsed) {

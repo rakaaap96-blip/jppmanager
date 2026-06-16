@@ -1,5 +1,5 @@
 import { useState, useMemo, ReactNode } from "react";
-import { Search, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Download, FileSpreadsheet } from "lucide-react";
+import { Search, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Download, FileSpreadsheet, Loader2 } from "lucide-react";
 import ExcelJS from "exceljs";
 
 export interface Column<T> {
@@ -13,6 +13,7 @@ export interface Column<T> {
 interface DataTableProps<T> {
   columns: Column<T>[];
   data: T[];
+  loading?: boolean;
   pageSize?: number;
   searchPlaceholder?: string;
   exportFilename?: string;
@@ -21,11 +22,15 @@ interface DataTableProps<T> {
   containerClass?: string;
 }
 
-export default function DataTable<T extends Record<string, any>>({ columns, data, pageSize = 20, searchPlaceholder = "Cari data...", exportFilename = "data", onExportPDF, onRowClick, containerClass = "" }: DataTableProps<T>) {
+const PAGE_OPTIONS = [10, 20, 50, 100];
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export default function DataTable<T extends Record<string, any>>({ columns, data, loading, pageSize = 20, searchPlaceholder = "Cari data...", exportFilename = "data", onExportPDF, onRowClick, containerClass = "" }: DataTableProps<T>) {
   const [search, setSearch] = useState("");
   const [sortKey, setSortKey] = useState<string | null>(null);
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [page, setPage] = useState(1);
+  const [pageSizeActual, setPageSizeActual] = useState(pageSize);
 
   const searchableColumns = useMemo(() => columns.filter((c) => c.searchable !== false), [columns]);
 
@@ -56,9 +61,9 @@ export default function DataTable<T extends Record<string, any>>({ columns, data
     });
   }, [filtered, sortKey, sortDir]);
 
-  const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize));
+  const totalPages = Math.max(1, Math.ceil(sorted.length / pageSizeActual));
   const safePage = Math.min(page, totalPages);
-  const paged = sorted.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const paged = sorted.slice((safePage - 1) * pageSizeActual, safePage * pageSizeActual);
 
   const handleSort = (key: string) => {
     if (sortKey === key) {
@@ -159,10 +164,16 @@ export default function DataTable<T extends Record<string, any>>({ columns, data
             </tr>
           </thead>
           <tbody>
-            {paged.length === 0 ? (
+            {paged.length === 0 && !loading ? (
               <tr>
                 <td colSpan={columns.length} className="text-center py-8">
                   <div className="text-muted">Tidak ada data ditemukan</div>
+                </td>
+              </tr>
+            ) : loading && data.length === 0 ? (
+              <tr>
+                <td colSpan={columns.length} className="text-center py-8">
+                  <Loader2 size={24} className="spin" style={{ margin: "0 auto" }} />
                 </td>
               </tr>
             ) : (
@@ -179,9 +190,19 @@ export default function DataTable<T extends Record<string, any>>({ columns, data
       </div>
 
       {totalPages > 1 && (
-        <div className="flex justify-between items-center mt-4">
-          <div className="text-muted" style={{ fontSize: 13 }}>
-            Menampilkan <strong>{paged.length}</strong> dari <strong>{sorted.length}</strong> data
+        <div className="flex justify-between items-center mt-4 flex-wrap gap-2">
+          <div className="flex items-center gap-2">
+            <div className="text-muted" style={{ fontSize: 13 }}>
+              Menampilkan <strong>{paged.length}</strong> dari <strong>{sorted.length}</strong> data
+            </div>
+            <select
+              className="input"
+              style={{ width: "auto", padding: "2px 8px", fontSize: 12 }}
+              value={pageSizeActual}
+              onChange={(e) => { setPageSizeActual(Number(e.target.value)); setPage(1); }}
+            >
+              {PAGE_OPTIONS.map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
           </div>
           <div className="flex gap-2">
             <button className="btn btn-outline" disabled={safePage <= 1} onClick={() => setPage(safePage - 1)}>

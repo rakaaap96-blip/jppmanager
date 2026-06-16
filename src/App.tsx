@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { Toaster, toast } from "sonner";
 import "./App.css";
 import Sidebar from "./components/Sidebar";
 import LoginModal from "./components/LoginModal";
+import { ConfirmProvider } from "./components/ConfirmProvider";
 import { AuthContext } from "./hooks/useAuth";
 import Dashboard from "./pages/Dashboard";
 import Inventory from "./pages/Inventory";
@@ -67,6 +69,12 @@ const PAGE_TITLES: Record<string, string> = {
   mechanic_cash_advance_balance: "Saldo Kasbon Mekanik",
   admin_salaries: "Gajih Admin",
   mechanic_salaries: "Gajih Mekanik",
+};
+
+window.alert = (msg: string) => {
+  if (msg.startsWith("Gagal")) toast.error(msg);
+  else if (msg.startsWith("Sukses") || msg.startsWith("Berhasil")) toast.success(msg);
+  else toast.info(msg);
 };
 
 export default function App() {
@@ -140,32 +148,35 @@ export default function App() {
 
   return (
     <AuthContext.Provider value={{ admin, setAdmin }}>
-      <LoginModal open={showLogin} onLogin={handleLogin} />
-      {authError && <div className="login-overlay"><div className="login-card"><p style={{ color: "var(--danger)" }}>{authError}</p></div></div>}
-      {isAuthenticated && (
-        <div className={`app-layout ${sidebarCollapsed ? "collapsed" : ""}`}>
-          <Sidebar 
-            active={page} 
-            onNavigate={setPage} 
-            onLogout={handleLogout} 
-            collapsed={sidebarCollapsed}
-            onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
-          />
-          <div className="main-content">
-            <div className="topbar">
-              <div className="flex items-center gap-4">
-                <h2>{PAGE_TITLES[page] || page}</h2>
+      <ConfirmProvider>
+        <LoginModal open={showLogin} onLogin={handleLogin} />
+        {authError && <div className="login-overlay"><div className="login-card"><p style={{ color: "var(--danger)" }}>{authError}</p></div></div>}
+        {isAuthenticated && (
+          <div className={`app-layout ${sidebarCollapsed ? "collapsed" : ""}`}>
+            <Sidebar 
+              active={page} 
+              onNavigate={setPage} 
+              onLogout={handleLogout} 
+              collapsed={sidebarCollapsed}
+              onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
+            />
+            <div className="main-content">
+              <div className="topbar">
+                <div className="flex items-center gap-4">
+                  <h2>{PAGE_TITLES[page] || page}</h2>
+                </div>
+                <div className="flex items-center gap-4">
+                  <span className="badge badge-info">JPP Manager v0.1</span>
+                </div>
               </div>
-              <div className="flex items-center gap-4">
-                <span className="badge badge-info">JPP Manager v0.1</span>
+              <div className="page-content">
+                {renderPage()}
               </div>
-            </div>
-            <div className="page-content">
-              {renderPage()}
             </div>
           </div>
-        </div>
-      )}
+        )}
+        <Toaster position="top-right" richColors closeButton />
+      </ConfirmProvider>
     </AuthContext.Provider>
   );
 }

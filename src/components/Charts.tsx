@@ -5,6 +5,7 @@ interface BarChartProps {
 }
 
 export function BarChart({ data, height = 200, title }: BarChartProps) {
+  if (data.length === 0) return null;
   const max = Math.max(...data.map((d) => d.value), 1);
   const pad = 30;
   const chartW = 1000;

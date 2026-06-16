@@ -7,6 +7,7 @@ import DataTable from "../components/DataTable";
 import type { Column } from "../components/DataTable";
 import type { TravelMoney, TravelMoneyInstallment, CashAdvance, Driver, MechanicKasbonBalance } from "../types";
 import { useAuth } from "../hooks/useAuth";
+import { useConfirm } from "../hooks/useConfirm";
 
 const statusColors: Record<string, string> = { partial: "badge-warning", paid: "badge-success" };
 const statusLabels: Record<string, string> = { partial: "Sebagian", paid: "Lunas" };
@@ -29,6 +30,7 @@ export default function TravelMoneyPage() {
   const [sel, setSel] = useState<Set<number>>(new Set());
   const [showArchive, setShowArchive] = useState(false);
   const [archived, setArchived] = useState<TravelMoney[]>([]);
+  const confirm = useConfirm();
 
   const load = () => {
     invoke<TravelMoney[]>("get_travel_money").then(setData).catch(console.error);
@@ -116,7 +118,7 @@ export default function TravelMoneyPage() {
   };
 
   const remove = async (id: number) => {
-    if (!confirm("Hapus data uang jalan ini?")) return;
+    if (!(await confirm({ message: "Hapus data uang jalan ini?" }))) return;
     try { await invoke("delete_travel_money", { adminId: admin?.id || null, id }); load(); } catch (e) { alert("Gagal: " + e); }
   };
 
@@ -130,7 +132,7 @@ export default function TravelMoneyPage() {
 
   const archiveSelected = async () => {
     if (sel.size === 0) return;
-    if (!confirm(`Arsipkan ${sel.size} data uang jalan?`)) return;
+    if (!(await confirm({ message: `Arsipkan ${sel.size} data uang jalan?` }))) return;
     try {
       await invoke("archive_records", { table: "travel_money", ids: Array.from(sel) });
       setSel(new Set());

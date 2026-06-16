@@ -8,6 +8,7 @@ import DataTable from "../components/DataTable";
 import type { Column } from "../components/DataTable";
 import type { TravelPermit, Driver, Vehicle } from "../types";
 import { useAuth } from "../hooks/useAuth";
+import { useConfirm } from "../hooks/useConfirm";
 
 const statusColors: Record<string, string> = { pending: "badge-warning", approved: "badge-success", rejected: "badge-danger" };
 const statusLabels: Record<string, string> = { pending: "Pending", approved: "Disetujui", rejected: "Ditolak" };
@@ -24,6 +25,7 @@ export default function TravelPermits() {
   const [sel, setSel] = useState<Set<number>>(new Set());
   const [showArchive, setShowArchive] = useState(false);
   const [archived, setArchived] = useState<TravelPermit[]>([]);
+  const confirm = useConfirm();
 
   const load = () => {
     invoke<TravelPermit[]>("get_travel_permits").then(setData).catch(console.error);
@@ -66,7 +68,7 @@ export default function TravelPermits() {
   };
 
   const remove = async (id: number) => {
-    if (!confirm("Hapus surat izin ini?")) return;
+    if (!(await confirm({ message: "Hapus surat izin ini?" }))) return;
     try { await invoke("delete_travel_permit", { adminId: admin?.id || null, id }); load(); } catch (e) { alert("Gagal: " + e); }
   };
 
@@ -80,7 +82,7 @@ export default function TravelPermits() {
 
   const archiveSelected = async () => {
     if (sel.size === 0) return;
-    if (!confirm(`Arsipkan ${sel.size} data surat izin?`)) return;
+    if (!(await confirm({ message: `Arsipkan ${sel.size} data surat izin?` }))) return;
     try {
       await invoke("archive_records", { table: "travel_permits", ids: Array.from(sel) });
       setSel(new Set());

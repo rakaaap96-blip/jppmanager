@@ -7,6 +7,7 @@ import DataTable from "../components/DataTable";
 import type { Column } from "../components/DataTable";
 import type { Salary, Employee, MechanicKasbonBalance } from "../types";
 import { useAuth } from "../hooks/useAuth";
+import { useConfirm } from "../hooks/useConfirm";
 
 const statusColors: Record<string, string> = { pending: "badge-warning", partial: "badge-info", paid: "badge-success" };
 const statusLabels: Record<string, string> = { pending: "Pending", partial: "Angsuran", paid: "Lunas" };
@@ -22,6 +23,7 @@ export default function AdminSalaries() {
   const [sel, setSel] = useState<Set<number>>(new Set());
   const [showArchive, setShowArchive] = useState(false);
   const [archived, setArchived] = useState<Salary[]>([]);
+  const confirm = useConfirm();
 
   const load = () => {
     Promise.all([
@@ -72,7 +74,7 @@ export default function AdminSalaries() {
   };
 
   const remove = async (id: number) => {
-    if (!confirm("Hapus gajih ini?")) return;
+    if (!(await confirm({ message: "Hapus gajih ini?" }))) return;
     try { await invoke("delete_admin_salary", { adminId: admin?.id || null, id }); load(); } catch (e) { alert("Gagal: " + e); }
   };
 
@@ -86,7 +88,7 @@ export default function AdminSalaries() {
 
   const archiveSelected = async () => {
     if (sel.size === 0) return;
-    if (!confirm(`Arsipkan ${sel.size} data gajih?`)) return;
+    if (!(await confirm({ message: `Arsipkan ${sel.size} data gajih?` }))) return;
     try {
       await invoke("archive_records", { table: "admin_salaries", ids: Array.from(sel) });
       setSel(new Set());

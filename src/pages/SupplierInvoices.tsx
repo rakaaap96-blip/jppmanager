@@ -8,6 +8,7 @@ import DataTable from "../components/DataTable";
 import type { Column } from "../components/DataTable";
 import type { SupplierInvoiceAttachment, InvoiceComplianceReport, Supplier, SupplierPayment } from "../types";
 import { useAuth } from "../hooks/useAuth";
+import { useConfirm } from "../hooks/useConfirm";
 
 export default function SupplierInvoices() {
   const { admin } = useAuth();
@@ -37,9 +38,9 @@ export default function SupplierInvoices() {
     po_id: "" as string | number,
     expense_id: "" as string | number,
     filePath: "",
-    fileType: "",
   });
   const [uploading, setUploading] = useState(false);
+  const confirm = useConfirm();
 
   const load = () => {
     invoke<SupplierInvoiceAttachment[]>("get_supplier_invoices", {}).then(setData).catch(console.error);
@@ -54,8 +55,7 @@ export default function SupplierInvoices() {
       filters: [{ name: "Invoice", extensions: ["pdf", "jpg", "jpeg", "png"] }],
     });
     if (result) {
-      const ext = result.split(".").pop()?.toLowerCase() || "";
-      setForm({ ...form, filePath: result, fileType: ext });
+      setForm({ ...form, filePath: result });
     }
   };
 
@@ -72,14 +72,13 @@ export default function SupplierInvoices() {
         invoiceDate: form.invoice_date || null,
         totalAmount: +form.total_amount || 0,
         sourcePath: form.filePath,
-        fileType: form.fileType,
         poId: form.po_id ? +form.po_id : null,
         expenseId: form.expense_id ? +form.expense_id : null,
         stockTransactionId: null,
-        uploadedBy: admin?.id || null,
+        adminId: admin?.id || null,
       });
       setShowUpload(false);
-      setForm({ invoice_number: "", supplier_id: 0, invoice_date: new Date().toISOString().slice(0, 10), total_amount: "", po_id: "", expense_id: "", filePath: "", fileType: "" });
+      setForm({ invoice_number: "", supplier_id: 0, invoice_date: new Date().toISOString().slice(0, 10), total_amount: "", po_id: "", expense_id: "", filePath: "" });
       load();
     } catch (e) { alert("Gagal upload: " + e); }
     setUploading(false);
@@ -92,13 +91,11 @@ export default function SupplierInvoices() {
       filters: [{ name: "Invoice", extensions: ["pdf", "jpg", "jpeg", "png"] }],
     });
     if (!result) return;
-    const ext = result.split(".").pop()?.toLowerCase() || "";
     try {
       await invoke("replace_supplier_invoice", {
-        invoiceId: replaceTarget.id,
+        id: replaceTarget.id,
         sourcePath: result,
-        fileType: ext,
-        uploadedBy: admin?.id || null,
+        adminId: admin?.id || null,
       });
       setReplaceTarget(null);
       load();
@@ -106,7 +103,7 @@ export default function SupplierInvoices() {
   };
 
   const handleDelete = async (id: number) => {
-    if (!confirm("Hapus invoice attachment ini?")) return;
+    if (!(await confirm({ message: "Hapus invoice attachment ini?" }))) return;
     try { await invoke("delete_supplier_invoice", { id, adminId: admin?.id ?? null }); load(); } catch (e) { alert("Gagal menghapus: " + e); }
   };
 
@@ -174,7 +171,7 @@ export default function SupplierInvoices() {
 
   const archiveSelected = async () => {
     if (sel.size === 0) return;
-    if (!confirm(`Arsipkan ${sel.size} data invoice supplier?`)) return;
+    if (!(await confirm({ message: `Arsipkan ${sel.size} data invoice supplier?` }))) return;
     try {
       await invoke("archive_records", { table: "supplier_invoice_attachments", ids: Array.from(sel) });
       setSel(new Set());
@@ -289,7 +286,7 @@ export default function SupplierInvoices() {
         <DataTable columns={columns} data={filtered} exportFilename="supplier_invoices" containerClass="compact-table" />
       </div>
 
-      <Modal open={showUpload} title="Upload Invoice Supplier" onClose={() => { setShowUpload(false); setForm({ ...form, invoice_number: "", supplier_id: 0, invoice_date: new Date().toISOString().slice(0, 10), total_amount: "", po_id: "", expense_id: "", filePath: "", fileType: "" }); }}>
+      <Modal open={showUpload} title="Upload Invoice Supplier" onClose={() => { setShowUpload(false); setForm({ invoice_number: "", supplier_id: 0, invoice_date: new Date().toISOString().slice(0, 10), total_amount: "", po_id: "", expense_id: "", filePath: "" }); }}>
         <div className="form-row">
           <div className="form-group">
             <label>No. Invoice *</label>

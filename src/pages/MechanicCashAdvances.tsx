@@ -7,6 +7,7 @@ import DataTable from "../components/DataTable";
 import type { Column } from "../components/DataTable";
 import type { MechanicCashAdvance, Employee } from "../types";
 import { useAuth } from "../hooks/useAuth";
+import { useConfirm } from "../hooks/useConfirm";
 
 const statusColors: Record<string, string> = { pending: "badge-warning", approved: "badge-success", rejected: "badge-danger", paid: "badge-info", settled: "badge-success" };
 const statusLabels: Record<string, string> = { pending: "Pending", approved: "Disetujui", rejected: "Ditolak", paid: "Dicairkan", settled: "Lunas" };
@@ -22,6 +23,7 @@ export default function MechanicCashAdvances() {
   const [sel, setSel] = useState<Set<number>>(new Set());
   const [showArchive, setShowArchive] = useState(false);
   const [archived, setArchived] = useState<MechanicCashAdvance[]>([]);
+  const confirm = useConfirm();
 
   const load = () => {
     Promise.all([
@@ -72,7 +74,7 @@ export default function MechanicCashAdvances() {
   };
 
   const remove = async (id: number) => {
-    if (!confirm("Hapus kasbon mekanik ini?")) return;
+    if (!(await confirm({ message: "Hapus kasbon mekanik ini?" }))) return;
     try { await invoke("delete_mechanic_cash_advance", { adminId: admin?.id || null, id }); load(); } catch (e) { alert("Gagal: " + e); }
   };
 
@@ -86,7 +88,7 @@ export default function MechanicCashAdvances() {
 
   const archiveSelected = async () => {
     if (sel.size === 0) return;
-    if (!confirm(`Arsipkan ${sel.size} data kasbon?`)) return;
+    if (!(await confirm({ message: `Arsipkan ${sel.size} data kasbon?` }))) return;
     try {
       await invoke("archive_records", { table: "mechanic_cash_advances", ids: Array.from(sel) });
       setSel(new Set());

@@ -7,6 +7,7 @@ import DataTable from "../components/DataTable";
 import type { Column } from "../components/DataTable";
 import type { Repair, RepairPart, Vehicle, Mechanic, Part } from "../types";
 import { useAuth } from "../hooks/useAuth";
+import { useConfirm } from "../hooks/useConfirm";
 
 const statusColors: Record<string, string> = { in_progress: "badge-warning", completed: "badge-success", cancelled: "badge-danger" };
 const statusLabels: Record<string, string> = { in_progress: "Proses", completed: "Selesai", cancelled: "Dibatalkan" };
@@ -29,6 +30,7 @@ export default function Repairs() {
   const [sel, setSel] = useState<Set<number>>(new Set());
   const [showArchive, setShowArchive] = useState(false);
   const [archived, setArchived] = useState<Repair[]>([]);
+  const confirm = useConfirm();
 
   const load = () => {
     invoke<Repair[]>("get_repairs").then(setData).catch(console.error);
@@ -54,7 +56,7 @@ export default function Repairs() {
   };
 
   const remove = async (id: number) => {
-    if (!confirm("Hapus perbaikan ini?")) return;
+    if (!(await confirm({ message: "Hapus perbaikan ini?" }))) return;
     try { await invoke("delete_repair", { id, adminId: admin?.id || null }); load(); } catch (e) { alert("Gagal menghapus: " + e); }
   };
 
@@ -68,7 +70,7 @@ export default function Repairs() {
 
   const archiveSelected = async () => {
     if (sel.size === 0) return;
-    if (!confirm(`Arsipkan ${sel.size} data perbaikan?`)) return;
+    if (!(await confirm({ message: `Arsipkan ${sel.size} data perbaikan?` }))) return;
     try {
       await invoke("archive_records", { table: "repairs", ids: Array.from(sel) });
       setSel(new Set());

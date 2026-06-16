@@ -1,24 +1,27 @@
 
-import { Archive, RotateCcw, Calendar, Clock, CheckCircle } from "lucide-react";
+import { Archive, RotateCcw } from "lucide-react";
 import Modal from "./Modal";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnyItem = any;
 
 interface ArchiveCol {
   key: string;
   label: string;
-  render: (item: any) => React.ReactNode;
+  render: (item: AnyItem) => React.ReactNode;
 }
 
 interface ArchiveModalProps {
   open: boolean;
   title: string;
   onClose: () => void;
-  archived: any[];
+  archived: AnyItem[];
   columns: ArchiveCol[];
-  onRestore: (item: any) => Promise<void>;
+  onRestore: (item: AnyItem) => Promise<void>;
 }
 
 export default function ArchiveModal({ open, title, onClose, archived, columns, onRestore }: ArchiveModalProps) {
-  const grouped = archived.reduce<Record<string, any[]>>((acc, item) => {
+  const grouped = archived.reduce<Record<string, AnyItem[]>>((acc, item) => {
     const m = (item.archived_at || "").slice(0, 7) || "-";
     if (!acc[m]) acc[m] = [];
     acc[m].push(item);
@@ -49,8 +52,8 @@ export default function ArchiveModal({ open, title, onClose, archived, columns, 
                     {month === "-" ? "Tidak diketahui" : new Date(month + "-01").toLocaleDateString("id-ID", { year: "numeric", month: "long" })}
                   </td>
                 </tr>,
-                ...grouped[month].map((item, idx) => (
-                  <tr key={`${month}-${idx}`}>
+                ...grouped[month].map((item) => (
+                  <tr key={item.id ?? `${month}-${grouped[month].indexOf(item)}`}>
                     {columns.map((col) => <td key={col.key}>{col.render(item)}</td>)}
                     <td>
                       <button className="btn btn-ghost btn-sm" style={{ color: "var(--primary)" }} onClick={() => onRestore(item)} title="Kembalikan">

@@ -1,5 +1,5 @@
 use rusqlite::params;
-use crate::db::{DbState, DataDirState, prepare_paginated, log_audit, base64_encode};
+use crate::db::{DbState, DataDirState, prepare_paginated, log_audit, base64_encode, validate_source_path};
 use crate::models::{Invoice, CashAdvance, AdminCashAdvance, MechanicCashAdvance, MechanicKasbonBalance, CashAdvanceRepayment, AdminCashAdvanceRepayment, MechanicCashAdvanceRepayment, AdminSalary, MechanicSalary, ExpenseRequest, ExpensePayment, Supplier, Client, SupplierInvoiceAttachment, SupplierPayment, PurchaseOrder, PurchaseOrderItem};
 
 // --- SUPPLIERS ---
@@ -218,8 +218,11 @@ pub fn update_cash_advance(state: tauri::State<DbState>, admin_id: Option<i64>, 
 
 #[tauri::command]
 pub fn disburse_cash_advance(state: tauri::State<DbState>, admin_id: Option<i64>, id: i64, amount: f64) -> Result<(), String> {
+    if amount <= 0.0 { return Err("Jumlah pencairan harus lebih dari 0".to_string()); }
     let conn = state.0.lock().map_err(|e| e.to_string())?;
-    conn.execute("UPDATE cash_advances SET disbursed_amount = disbursed_amount + ?1, approval_status = 'paid' WHERE id = ?2", params![amount, id]).map_err(|e| e.to_string())?;
+    let (requested, current_disbursed): (f64, f64) = conn.query_row("SELECT amount, disbursed_amount FROM cash_advances WHERE id=?1", params![id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|e| e.to_string())?;
+    if current_disbursed + amount > requested { return Err("Jumlah pencairan melebihi sisa kasbon".to_string()); }
+    conn.execute("UPDATE cash_advances SET disbursed_amount = disbursed_amount + ?1, approval_status = ?2 WHERE id = ?3", params![amount, if current_disbursed + amount >= requested { "settled" } else { "paid" }, id]).map_err(|e| e.to_string())?;
     log_audit(&conn, admin_id, "disburse", "cash_advance", Some(id), Some(&format!("Cairkan kasbon #{} Rp{}", id, amount)));
     Ok(())
 }
@@ -326,8 +329,11 @@ pub fn update_admin_cash_advance(state: tauri::State<DbState>, admin_id: Option<
 
 #[tauri::command]
 pub fn disburse_admin_cash_advance(state: tauri::State<DbState>, admin_id: Option<i64>, id: i64, amount: f64) -> Result<(), String> {
+    if amount <= 0.0 { return Err("Jumlah pencairan harus lebih dari 0".to_string()); }
     let conn = state.0.lock().map_err(|e| e.to_string())?;
-    conn.execute("UPDATE admin_cash_advances SET disbursed_amount = disbursed_amount + ?1, approval_status = 'paid' WHERE id = ?2", params![amount, id]).map_err(|e| e.to_string())?;
+    let (requested, current_disbursed): (f64, f64) = conn.query_row("SELECT amount, disbursed_amount FROM admin_cash_advances WHERE id=?1", params![id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|e| e.to_string())?;
+    if current_disbursed + amount > requested { return Err("Jumlah pencairan melebihi sisa kasbon".to_string()); }
+    conn.execute("UPDATE admin_cash_advances SET disbursed_amount = disbursed_amount + ?1, approval_status = ?2 WHERE id = ?3", params![amount, if current_disbursed + amount >= requested { "settled" } else { "paid" }, id]).map_err(|e| e.to_string())?;
     log_audit(&conn, admin_id, "disburse", "admin_cash_advance", Some(id), Some(&format!("Disburse admin kasbon #{} Rp{}", id, amount)));
     Ok(())
 }
@@ -434,8 +440,11 @@ pub fn update_mechanic_cash_advance(state: tauri::State<DbState>, admin_id: Opti
 
 #[tauri::command]
 pub fn disburse_mechanic_cash_advance(state: tauri::State<DbState>, admin_id: Option<i64>, id: i64, amount: f64) -> Result<(), String> {
+    if amount <= 0.0 { return Err("Jumlah pencairan harus lebih dari 0".to_string()); }
     let conn = state.0.lock().map_err(|e| e.to_string())?;
-    conn.execute("UPDATE mechanic_cash_advances SET disbursed_amount = disbursed_amount + ?1, approval_status = 'paid' WHERE id = ?2", params![amount, id]).map_err(|e| e.to_string())?;
+    let (requested, current_disbursed): (f64, f64) = conn.query_row("SELECT amount, disbursed_amount FROM mechanic_cash_advances WHERE id=?1", params![id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|e| e.to_string())?;
+    if current_disbursed + amount > requested { return Err("Jumlah pencairan melebihi sisa kasbon".to_string()); }
+    conn.execute("UPDATE mechanic_cash_advances SET disbursed_amount = disbursed_amount + ?1, approval_status = ?2 WHERE id = ?3", params![amount, if current_disbursed + amount >= requested { "settled" } else { "paid" }, id]).map_err(|e| e.to_string())?;
     log_audit(&conn, admin_id, "disburse", "mechanic_cash_advance", Some(id), Some(&format!("Disburse mechanic kasbon #{} Rp{}", id, amount)));
     Ok(())
 }
@@ -502,7 +511,9 @@ pub fn get_admin_salaries(state: tauri::State<DbState>) -> Result<Vec<AdminSalar
     let conn = state.0.lock().map_err(|e| e.to_string())?;
     let mut stmt = conn.prepare("SELECT s.id, s.employee_id, COALESCE(e.name,''), s.amount, s.paid_amount, s.period, s.status, s.payment_date, s.notes, s.created_at, s.archived, s.archived_at FROM admin_salaries s LEFT JOIN employees e ON s.employee_id = e.id WHERE COALESCE(s.archived, 0) = 0 ORDER BY s.id DESC").map_err(|e| e.to_string())?;
     let items = stmt.query_map([], |row| {
-        Ok(AdminSalary { id: row.get(0)?, employee_id: row.get(1)?, employee_name: row.get(2)?, amount: row.get(3)?, paid_amount: row.get(4)?, remaining: row.get::<_, f64>(3)? - row.get::<_, f64>(4)?, period: row.get(5)?, status: row.get(6)?, payment_date: row.get(7)?, notes: row.get(8)?, created_at: row.get(9)?, archived: row.get(10)?, archived_at: row.get(11)? })
+        let amt: f64 = row.get(3)?;
+        let paid: f64 = row.get(4)?;
+        Ok(AdminSalary { id: row.get(0)?, employee_id: row.get(1)?, employee_name: row.get(2)?, amount: amt, paid_amount: paid, remaining: (amt - paid).max(0.0), period: row.get(5)?, status: row.get(6)?, payment_date: row.get(7)?, notes: row.get(8)?, created_at: row.get(9)?, archived: row.get(10)?, archived_at: row.get(11)? })
     }).map_err(|e| e.to_string())?.filter_map(|r| r.ok()).collect();
     Ok(items)
 }
@@ -512,7 +523,9 @@ pub fn get_archived_admin_salaries(state: tauri::State<DbState>) -> Result<Vec<A
     let conn = state.0.lock().map_err(|e| e.to_string())?;
     let mut stmt = conn.prepare("SELECT s.id, s.employee_id, COALESCE(e.name,''), s.amount, s.paid_amount, s.period, s.status, s.payment_date, s.notes, s.created_at, s.archived, s.archived_at FROM admin_salaries s LEFT JOIN employees e ON s.employee_id = e.id WHERE COALESCE(s.archived, 0) = 1 ORDER BY s.id DESC").map_err(|e| e.to_string())?;
     let items = stmt.query_map([], |row| {
-        Ok(AdminSalary { id: row.get(0)?, employee_id: row.get(1)?, employee_name: row.get(2)?, amount: row.get(3)?, paid_amount: row.get(4)?, remaining: row.get::<_, f64>(3)? - row.get::<_, f64>(4)?, period: row.get(5)?, status: row.get(6)?, payment_date: row.get(7)?, notes: row.get(8)?, created_at: row.get(9)?, archived: row.get(10)?, archived_at: row.get(11)? })
+        let amt: f64 = row.get(3)?;
+        let paid: f64 = row.get(4)?;
+        Ok(AdminSalary { id: row.get(0)?, employee_id: row.get(1)?, employee_name: row.get(2)?, amount: amt, paid_amount: paid, remaining: (amt - paid).max(0.0), period: row.get(5)?, status: row.get(6)?, payment_date: row.get(7)?, notes: row.get(8)?, created_at: row.get(9)?, archived: row.get(10)?, archived_at: row.get(11)? })
     }).map_err(|e| e.to_string())?.filter_map(|r| r.ok()).collect();
     Ok(items)
 }
@@ -577,7 +590,9 @@ pub fn get_mechanic_salaries(state: tauri::State<DbState>) -> Result<Vec<Mechani
     let conn = state.0.lock().map_err(|e| e.to_string())?;
     let mut stmt = conn.prepare("SELECT s.id, s.employee_id, COALESCE(e.name,''), s.amount, s.paid_amount, s.period, s.status, s.payment_date, s.notes, s.created_at, s.archived, s.archived_at FROM mechanic_salaries s LEFT JOIN employees e ON s.employee_id = e.id WHERE COALESCE(s.archived, 0) = 0 ORDER BY s.id DESC").map_err(|e| e.to_string())?;
     let items = stmt.query_map([], |row| {
-        Ok(MechanicSalary { id: row.get(0)?, employee_id: row.get(1)?, employee_name: row.get(2)?, amount: row.get(3)?, paid_amount: row.get(4)?, remaining: row.get::<_, f64>(3)? - row.get::<_, f64>(4)?, period: row.get(5)?, status: row.get(6)?, payment_date: row.get(7)?, notes: row.get(8)?, created_at: row.get(9)?, archived: row.get(10)?, archived_at: row.get(11)? })
+        let amt: f64 = row.get(3)?;
+        let paid: f64 = row.get(4)?;
+        Ok(MechanicSalary { id: row.get(0)?, employee_id: row.get(1)?, employee_name: row.get(2)?, amount: amt, paid_amount: paid, remaining: (amt - paid).max(0.0), period: row.get(5)?, status: row.get(6)?, payment_date: row.get(7)?, notes: row.get(8)?, created_at: row.get(9)?, archived: row.get(10)?, archived_at: row.get(11)? })
     }).map_err(|e| e.to_string())?.filter_map(|r| r.ok()).collect();
     Ok(items)
 }
@@ -587,7 +602,9 @@ pub fn get_archived_mechanic_salaries(state: tauri::State<DbState>) -> Result<Ve
     let conn = state.0.lock().map_err(|e| e.to_string())?;
     let mut stmt = conn.prepare("SELECT s.id, s.employee_id, COALESCE(e.name,''), s.amount, s.paid_amount, s.period, s.status, s.payment_date, s.notes, s.created_at, s.archived, s.archived_at FROM mechanic_salaries s LEFT JOIN employees e ON s.employee_id = e.id WHERE COALESCE(s.archived, 0) = 1 ORDER BY s.id DESC").map_err(|e| e.to_string())?;
     let items = stmt.query_map([], |row| {
-        Ok(MechanicSalary { id: row.get(0)?, employee_id: row.get(1)?, employee_name: row.get(2)?, amount: row.get(3)?, paid_amount: row.get(4)?, remaining: row.get::<_, f64>(3)? - row.get::<_, f64>(4)?, period: row.get(5)?, status: row.get(6)?, payment_date: row.get(7)?, notes: row.get(8)?, created_at: row.get(9)?, archived: row.get(10)?, archived_at: row.get(11)? })
+        let amt: f64 = row.get(3)?;
+        let paid: f64 = row.get(4)?;
+        Ok(MechanicSalary { id: row.get(0)?, employee_id: row.get(1)?, employee_name: row.get(2)?, amount: amt, paid_amount: paid, remaining: (amt - paid).max(0.0), period: row.get(5)?, status: row.get(6)?, payment_date: row.get(7)?, notes: row.get(8)?, created_at: row.get(9)?, archived: row.get(10)?, archived_at: row.get(11)? })
     }).map_err(|e| e.to_string())?.filter_map(|r| r.ok()).collect();
     Ok(items)
 }
@@ -682,10 +699,20 @@ pub fn add_expense_request(state: tauri::State<DbState>, admin_id: Option<i64>, 
 }
 
 #[tauri::command]
-pub fn update_expense_request(state: tauri::State<DbState>, admin_id: Option<i64>, id: i64, status: String, notes: Option<String>) -> Result<(), String> {
+pub fn update_expense_request(state: tauri::State<DbState>, admin_id: Option<i64>, id: i64, title: Option<String>, description: Option<String>, amount: Option<f64>, expense_type: Option<String>, requester_name: Option<String>, status: Option<String>, notes: Option<String>) -> Result<(), String> {
     let conn = state.0.lock().map_err(|e| e.to_string())?;
-    conn.execute("UPDATE expense_requests SET status=?1, approved_by=?2, approval_date=datetime('now'), notes=?3 WHERE id=?4", params![status, admin_id, notes, id]).map_err(|e| e.to_string())?;
-    log_audit(&conn, admin_id, "update", "expense_request", Some(id), Some(&format!("Update expense status #{} to {}", id, status)));
+    if let Some(s) = status {
+        if s == "approved" {
+            conn.execute("UPDATE expense_requests SET status=?1, approved_by=?2, approval_date=datetime('now'), notes=?3 WHERE id=?4", params![s, admin_id, notes, id]).map_err(|e| e.to_string())?;
+        } else {
+            conn.execute("UPDATE expense_requests SET status=?1, notes=?2 WHERE id=?3", params![s, notes, id]).map_err(|e| e.to_string())?;
+        }
+        log_audit(&conn, admin_id, "update", "expense_request", Some(id), Some(&format!("Update expense status #{} to {}", id, s)));
+    } else {
+        conn.execute("UPDATE expense_requests SET title=COALESCE(?1, title), description=COALESCE(?2, description), amount=COALESCE(?3, amount), expense_type=COALESCE(?4, expense_type), requester_name=COALESCE(?5, requester_name) WHERE id=?6",
+            params![title, description, amount, expense_type, requester_name, id]).map_err(|e| e.to_string())?;
+        log_audit(&conn, admin_id, "update", "expense_request", Some(id), Some(&format!("Edit expense request #{}", id)));
+    }
     Ok(())
 }
 
@@ -733,7 +760,7 @@ pub fn get_expense_payments(state: tauri::State<DbState>, expense_id: i64) -> Re
 #[tauri::command]
 pub fn get_supplier_invoices(state: tauri::State<DbState>) -> Result<Vec<SupplierInvoiceAttachment>, String> {
     let conn = state.0.lock().map_err(|e| e.to_string())?;
-    let mut stmt = conn.prepare("SELECT sia.id, sia.invoice_number, sia.supplier_id, s.name, sia.invoice_date, sia.total_amount, COALESCE((SELECT SUM(amount) FROM supplier_payments WHERE invoice_id=sia.id), 0), sia.file_name, sia.stored_path, sia.file_type, sia.file_size, sia.po_id, sia.expense_id, sia.stock_transaction_id, sia.uploaded_by, COALESCE(e.name, 'Admin'), sia.upload_date, sia.is_active, sia.replaced_by, sia.archived, sia.archived_at FROM supplier_invoice_attachments sia JOIN suppliers s ON sia.supplier_id=s.id LEFT JOIN employees e ON sia.uploaded_by = e.id WHERE COALESCE(sia.archived, 0) = 0 ORDER BY sia.id DESC").map_err(|e| e.to_string())?;
+    let mut stmt = conn.prepare("SELECT sia.id, sia.invoice_number, sia.supplier_id, s.name, sia.invoice_date, sia.total_amount, COALESCE((SELECT SUM(amount) FROM supplier_payments WHERE invoice_id=sia.id), 0), sia.file_name, sia.stored_path, sia.file_type, sia.file_size, sia.po_id, sia.expense_id, sia.stock_transaction_id, sia.uploaded_by, COALESCE(e.name, 'Admin'), sia.upload_date, sia.is_active, sia.replaced_by, sia.archived, sia.archived_at FROM supplier_invoice_attachments sia JOIN suppliers s ON sia.supplier_id=s.id LEFT JOIN employees e ON sia.uploaded_by = e.id WHERE COALESCE(sia.archived, 0) = 0 ORDER BY sia.id DESC LIMIT 500").map_err(|e| e.to_string())?;
     let items = stmt.query_map([], |row| {
         Ok(SupplierInvoiceAttachment {
             id: row.get(0)?,
@@ -797,20 +824,20 @@ pub fn get_archived_supplier_invoices(state: tauri::State<DbState>) -> Result<Ve
 #[tauri::command]
 pub fn upload_supplier_invoice(state: tauri::State<DbState>, data_dir: tauri::State<DataDirState>, admin_id: Option<i64>, invoice_number: String, supplier_id: i64, invoice_date: Option<String>, total_amount: f64, source_path: String, po_id: Option<i64>, expense_id: Option<i64>, stock_transaction_id: Option<i64>) -> Result<(), String> {
     let conn = state.0.lock().map_err(|e| e.to_string())?;
-    let ext = source_path.split('.').last().unwrap_or("jpg").to_lowercase();
+    let validated = validate_source_path(&source_path)?;
+    let ext = validated.split('.').last().unwrap_or("jpg").to_lowercase();
     let filename = format!("invoice_{}_{}.{}", supplier_id, invoice_number, ext);
     let inv_dir = data_dir.0.join("supplier_invoices");
     std::fs::create_dir_all(&inv_dir).map_err(|e| e.to_string())?;
     let dest = inv_dir.join(&filename);
     let dest_str = dest.to_string_lossy().to_string();
     
-    let bytes = std::fs::read(&source_path).map_err(|e| format!("Gagal membaca file: {}", e))?;
+    let bytes = std::fs::read(&validated).map_err(|e| format!("Gagal membaca file: {}", e))?;
     let file_size = bytes.len() as i64;
     std::fs::write(&dest, &bytes).map_err(|e| format!("Gagal menyimpan file: {}", e))?;
     
-    let u_id = admin_id.unwrap_or(1);
     conn.execute("INSERT INTO supplier_invoice_attachments (invoice_number, supplier_id, invoice_date, total_amount, file_name, stored_path, file_type, file_size, po_id, expense_id, stock_transaction_id, uploaded_by) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
-        params![invoice_number, supplier_id, invoice_date, total_amount, filename, dest_str, ext, file_size, po_id, expense_id, stock_transaction_id, u_id]
+        params![invoice_number, supplier_id, invoice_date, total_amount, filename, dest_str, ext, file_size, po_id, expense_id, stock_transaction_id, admin_id]
     ).map_err(|e| e.to_string())?;
     
     log_audit(&conn, admin_id, "upload_invoice", "supplier_invoice", None, Some(&format!("Upload invoice {} supplier #{}", invoice_number, supplier_id)));
@@ -820,23 +847,23 @@ pub fn upload_supplier_invoice(state: tauri::State<DbState>, data_dir: tauri::St
 #[tauri::command]
 pub fn replace_supplier_invoice(state: tauri::State<DbState>, data_dir: tauri::State<DataDirState>, admin_id: Option<i64>, id: i64, source_path: String) -> Result<(), String> {
     let conn = state.0.lock().map_err(|e| e.to_string())?;
-    let (inv_num, sup_id): (String, i64) = conn.query_row("SELECT invoice_number, supplier_id FROM supplier_invoice_attachments WHERE id=?1", params![id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|e| e.to_string())?;
+    let (inv_num, sup_id, orig_amount, orig_date): (String, i64, f64, Option<String>) = conn.query_row("SELECT invoice_number, supplier_id, total_amount, invoice_date FROM supplier_invoice_attachments WHERE id=?1", params![id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).map_err(|e| e.to_string())?;
     
-    let ext = source_path.split('.').last().unwrap_or("jpg").to_lowercase();
+    let validated = validate_source_path(&source_path)?;
+    let ext = validated.split('.').last().unwrap_or("jpg").to_lowercase();
     let filename = format!("invoice_{}_{}_replaced.{}", sup_id, inv_num, ext);
     let inv_dir = data_dir.0.join("supplier_invoices");
     std::fs::create_dir_all(&inv_dir).map_err(|e| e.to_string())?;
     let dest = inv_dir.join(&filename);
     let dest_str = dest.to_string_lossy().to_string();
     
-    let bytes = std::fs::read(&source_path).map_err(|e| format!("Gagal membaca file: {}", e))?;
+    let bytes = std::fs::read(&validated).map_err(|e| format!("Gagal membaca file: {}", e))?;
     let file_size = bytes.len() as i64;
     std::fs::write(&dest, &bytes).map_err(|e| format!("Gagal menyimpan file: {}", e))?;
     
-    let u_id = admin_id.unwrap_or(1);
     conn.execute("UPDATE supplier_invoice_attachments SET is_active=0 WHERE id=?1", params![id]).ok();
-    conn.execute("INSERT INTO supplier_invoice_attachments (invoice_number, supplier_id, total_amount, file_name, stored_path, file_type, file_size, uploaded_by, replaced_by) VALUES (?1, ?2, 0, ?3, ?4, ?5, ?6, ?7, ?8)",
-        params![inv_num, sup_id, filename, dest_str, ext, file_size, u_id, id]
+    conn.execute("INSERT INTO supplier_invoice_attachments (invoice_number, supplier_id, total_amount, invoice_date, file_name, stored_path, file_type, file_size, uploaded_by, replaced_by) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+        params![inv_num, sup_id, orig_amount, orig_date, filename, dest_str, ext, file_size, admin_id, id]
     ).map_err(|e| e.to_string())?;
     
     log_audit(&conn, admin_id, "replace_invoice", "supplier_invoice", Some(id), Some(&format!("Replace invoice {}", inv_num)));
@@ -938,9 +965,14 @@ pub fn get_po_items(state: tauri::State<DbState>, po_id: i64) -> Result<Vec<Purc
 #[tauri::command]
 pub fn update_purchase_order(state: tauri::State<DbState>, admin_id: Option<i64>, id: i64, status: String) -> Result<(), String> {
     let conn = state.0.lock().map_err(|e| e.to_string())?;
+    let old_status: String = conn.query_row("SELECT status FROM purchase_orders WHERE id=?1", params![id], |r| r.get(0)).map_err(|e| e.to_string())?;
+    
     conn.execute("UPDATE purchase_orders SET status=?1 WHERE id=?2", params![status, id]).map_err(|e| e.to_string())?;
     
-    if status == "completed" || status == "diterima" {
+    let is_completed = status == "completed" || status == "diterima";
+    let was_already_completed = old_status == "completed" || old_status == "diterima";
+    
+    if is_completed && !was_already_completed {
         let mut stmt = conn.prepare("SELECT part_id, qty FROM purchase_order_items WHERE po_id=?1").map_err(|e| e.to_string())?;
         let items: Vec<(i64, i64)> = stmt.query_map(params![id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|e| e.to_string())?.filter_map(|r| r.ok()).collect();
         drop(stmt);
@@ -956,9 +988,10 @@ pub fn update_purchase_order(state: tauri::State<DbState>, admin_id: Option<i64>
 }
 
 #[tauri::command]
-pub fn delete_purchase_order(state: tauri::State<DbState>, id: i64) -> Result<(), String> {
+pub fn delete_purchase_order(state: tauri::State<DbState>, admin_id: Option<i64>, id: i64) -> Result<(), String> {
     let conn = state.0.lock().map_err(|e| e.to_string())?;
     conn.execute("DELETE FROM purchase_order_items WHERE po_id=?1", params![id]).ok();
     conn.execute("DELETE FROM purchase_orders WHERE id=?1", params![id]).map_err(|e| e.to_string())?;
+    log_audit(&conn, admin_id, "delete", "purchase_order", Some(id), Some(&format!("Delete PO #{}", id)));
     Ok(())
 }

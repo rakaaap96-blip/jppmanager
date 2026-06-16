@@ -67,6 +67,7 @@ export default function Reports() {
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true);
     const p = (() => {
       switch (tab) {

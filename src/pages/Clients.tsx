@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Plus, Pencil, Trash2 } from "lucide-react";
 import Modal from "../components/Modal";
 import DataTable from "../components/DataTable";
+import { useConfirm } from "../hooks/useConfirm";
 import type { Column } from "../components/DataTable";
 import type { Client } from "../types";
 
@@ -13,6 +14,7 @@ export default function Clients() {
   const [show, setShow] = useState(false);
   const [edit, setEdit] = useState<Client | null>(null);
   const [form, setForm] = useState(emptyForm);
+  const confirm = useConfirm();
 
   const load = () => { invoke<Client[]>("get_clients").then(setData).catch(console.error); };
   useEffect(load, []);
@@ -34,7 +36,7 @@ export default function Clients() {
   };
 
   const remove = async (id: number) => {
-    if (!confirm("Hapus klien ini?")) return;
+    if (!(await confirm({ message: "Hapus klien ini?" }))) return;
     try { await invoke("delete_client", { id }); load(); } catch (e) { alert("Gagal menghapus: " + e); }
   };
 

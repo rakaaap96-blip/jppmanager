@@ -1,0 +1,4 @@
+# Clippy configuration for jpp-manager
+# See https://doc.rust-lang.org/clippy/ for all options
+
+msrv = "1.85"

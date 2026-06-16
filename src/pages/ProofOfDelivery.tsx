@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Plus, Trash2, Upload, Eye, Archive } from "lucide-react";
 import { useAuth } from "../hooks/useAuth";
+import { useConfirm } from "../hooks/useConfirm";
 import { ProofOfDelivery, PodPhoto, Client, Invoice } from "../types";
 import DataTable, { Column } from "../components/DataTable";
 import Modal from "../components/Modal";
@@ -28,6 +29,7 @@ export default function ProofOfDeliveryPage() {
   const [sel, setSel] = useState<Set<number>>(new Set());
   const [showArchive, setShowArchive] = useState(false);
   const [archived, setArchived] = useState<ProofOfDelivery[]>([]);
+  const confirm = useConfirm();
   const emptyForm = () => { setClientId(0); setInvoiceId(0); setDriverName(""); setTotalOrders(""); setNotes(""); };
 
   const loadPods = useCallback(() => {
@@ -61,7 +63,7 @@ export default function ProofOfDeliveryPage() {
   }
 
   async function handleDelete(id: number) {
-    if (!confirm("Hapus POD ini?")) return;
+    if (!(await confirm({ message: "Hapus POD ini?" }))) return;
     try {
       await invoke("delete_proof_of_delivery", { adminId: admin?.id ?? null, id });
       loadPods();
@@ -78,7 +80,7 @@ export default function ProofOfDeliveryPage() {
 
   const archiveSelected = async () => {
     if (sel.size === 0) return;
-    if (!confirm(`Arsipkan ${sel.size} data POD?`)) return;
+    if (!(await confirm({ message: `Arsipkan ${sel.size} data POD?` }))) return;
     try {
       await invoke("archive_records", { table: "proof_of_deliveries", ids: Array.from(sel) });
       setSel(new Set());

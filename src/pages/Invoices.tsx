@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { FileText, Plus, Archive } from "lucide-react";
 import { useAuth } from "../hooks/useAuth";
+import { useConfirm } from "../hooks/useConfirm";
 import Modal from "../components/Modal";
 import ArchiveModal from "../components/ArchiveModal";
 
@@ -41,6 +42,7 @@ export default function Invoices() {
   const [archived, setArchived] = useState<Invoice[]>([]);
   const [filterClient, setFilterClient] = useState("");
   const [filterStatus, setFilterStatus] = useState("");
+  const confirm = useConfirm();
 
   const load = () => {
     invoke<Invoice[]>("get_invoices").then(setInvoices).catch(console.error);
@@ -65,7 +67,7 @@ export default function Invoices() {
     try {
       if (!invForm.client_id) { alert("Pilih klien terlebih dahulu."); return; }
       if (+invForm.total <= 0) { alert("Total invoice harus lebih dari 0."); return; }
-      await invoke("add_invoice", { clientId: invForm.client_id, total: +invForm.total || 0, dueDate: invForm.due_date || null, attachedDeliveryOrders: invForm.attached_delivery_orders ? +invForm.attached_delivery_orders : null, adminId: admin?.id ?? null });
+      await invoke("add_invoice", { clientId: invForm.client_id, total: +invForm.total || 0, dueDate: invForm.due_date || null, attachedDeliveryOrders: invForm.attached_delivery_orders ? +invForm.attached_delivery_orders : 0, adminId: admin?.id ?? null });
       setShowInv(false);
       setInvForm({ client_id: 0, total: "", due_date: "", attached_delivery_orders: "" });
       load();
@@ -105,7 +107,7 @@ export default function Invoices() {
 
   const archiveSelected = async () => {
     if (sel.size === 0) return;
-    if (!confirm(`Arsipkan ${sel.size} data invoice?`)) return;
+    if (!(await confirm({ message: `Arsipkan ${sel.size} data invoice?` }))) return;
     try {
       await invoke("archive_records", { table: "invoices", ids: Array.from(sel) });
       setSel(new Set());

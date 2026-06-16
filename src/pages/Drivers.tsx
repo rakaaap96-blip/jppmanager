@@ -5,6 +5,7 @@ import Modal from "../components/Modal";
 import DataTable from "../components/DataTable";
 import type { Column } from "../components/DataTable";
 import type { Driver, Vehicle } from "../types";
+import { useConfirm } from "../hooks/useConfirm";
 
 const emptyForm = { name: "", phone: "", license_number: "", vehicle_id: 0 };
 
@@ -14,6 +15,7 @@ export default function Drivers() {
   const [show, setShow] = useState(false);
   const [edit, setEdit] = useState<Driver | null>(null);
   const [form, setForm] = useState(emptyForm);
+  const confirm = useConfirm();
 
   const load = () => {
     invoke<Driver[]>("get_drivers").then(setData).catch(console.error);
@@ -37,7 +39,7 @@ export default function Drivers() {
   };
 
   const remove = async (id: number) => {
-    if (!confirm("Hapus driver ini?")) return;
+    if (!(await confirm({ message: "Hapus driver ini?" }))) return;
     try { await invoke("delete_driver", { id }); load(); } catch (e) { alert("Gagal menghapus: " + e); }
   };
 

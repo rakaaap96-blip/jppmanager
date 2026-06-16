@@ -5,6 +5,7 @@ import Modal from "../components/Modal";
 import DataTable from "../components/DataTable";
 import type { Column } from "../components/DataTable";
 import type { Reminder } from "../types";
+import { useConfirm } from "../hooks/useConfirm";
 
 const REMINDER_TYPES = ["general", "stnk", "kir", "insurance", "service", "tax"];
 
@@ -23,6 +24,7 @@ export default function Reminders() {
   const [data, setData] = useState<Reminder[]>([]);
   const [show, setShow] = useState(false);
   const [form, setForm] = useState(emptyForm);
+  const confirm = useConfirm();
 
   const load = () => { invoke<Reminder[]>("get_reminders").then(setData).catch(console.error); };
   useEffect(load, []);
@@ -46,7 +48,7 @@ export default function Reminders() {
   };
 
   const remove = async (id: number) => {
-    if (!confirm("Hapus pengingat ini?")) return;
+    if (!(await confirm({ message: "Hapus pengingat ini?" }))) return;
     try { await invoke("delete_reminder", { id }); load(); } catch (e) { alert("Gagal menghapus: " + e); }
   };
 
@@ -72,7 +74,7 @@ export default function Reminders() {
     {
       key: "remind_at", label: "Waktu",
       render: (r) => {
-        const isOverdue = !r.done && new Date(r.remind_at).getTime() < Date.now();
+        const isOverdue = !r.done && r.remind_at && !isNaN(new Date(r.remind_at).getTime()) && new Date(r.remind_at).getTime() < Date.now();
         return <span style={{ color: isOverdue ? "var(--danger)" : "inherit", fontWeight: isOverdue ? 600 : 400 }}>{r.remind_at?.slice(0, 16).replace("T", " ") || "—"}</span>;
       },
     },
@@ -88,7 +90,9 @@ export default function Reminders() {
   ];
 
   const activeCount = data.filter((r) => !r.done).length;
-  const overdueCount = data.filter((r) => !r.done && new Date(r.remind_at).getTime() < Date.now()).length;
+  // eslint-disable-next-line react-hooks/purity
+  const now = Date.now();
+  const overdueCount = data.filter((r) => !r.done && new Date(r.remind_at).getTime() < now).length;
 
   return (
     <div>

@@ -1,5 +1,5 @@
 use rusqlite::params;
-use crate::db::{DbState, DataDirState, log_audit, base64_encode};
+use crate::db::{DbState, DataDirState, log_audit, base64_encode, validate_source_path};
 use crate::models::{Vehicle, Driver};
 
 #[tauri::command]
@@ -77,16 +77,17 @@ pub fn upload_vehicle_document(state: tauri::State<DbState>, data_dir: tauri::St
         "kir" => "kir_path",
         _ => return Err("Tipe dokumen harus 'stnk' atau 'kir'".to_string()),
     };
-    let ext = source_path.split('.').last().unwrap_or("jpg").to_lowercase();
+    let validated = validate_source_path(&source_path)?;
+    let ext = validated.split('.').last().unwrap_or("jpg").to_lowercase();
     let filename = format!("{}_{}.{}", vehicle_id, doc_type, ext);
     let docs_dir = data_dir.0.join("vehicle_docs");
     std::fs::create_dir_all(&docs_dir).map_err(|e| e.to_string())?;
     let dest = docs_dir.join(&filename);
     let dest_str = dest.to_string_lossy().to_string();
+    let bytes = std::fs::read(&validated).map_err(|e| format!("Gagal membaca file: {}", e))?;
+    std::fs::write(&dest, &bytes).map_err(|e| format!("Gagal menyimpan file: {}", e))?;
     let sql = format!("UPDATE vehicles SET {}=?1 WHERE id=?2", column);
     conn.execute(&sql, params![dest_str, vehicle_id]).map_err(|e| e.to_string())?;
-    let bytes = std::fs::read(&source_path).map_err(|e| format!("Gagal membaca file: {}", e))?;
-    std::fs::write(&dest, &bytes).map_err(|e| format!("Gagal menyimpan file: {}", e))?;
     log_audit(&conn, admin_id, "upload_doc", "vehicle", Some(vehicle_id), Some(&format!("Upload {} untuk kendaraan #{}", doc_type.to_uppercase(), vehicle_id)));
     Ok(())
 }

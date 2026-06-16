@@ -23,4 +23,6 @@ printpdf = "0.7"
 chrono = { version = "0.4", features = ["serde"] }
 bcrypt = "0.16"
 base64 = "0.22"
+log = "0.4"
+env_logger = "0.11"
 

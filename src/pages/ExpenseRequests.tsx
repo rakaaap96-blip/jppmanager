@@ -7,6 +7,7 @@ import DataTable from "../components/DataTable";
 import type { Column } from "../components/DataTable";
 import type { ExpenseRequest, ExpensePayment, AdminInfo } from "../types";
 import { useAuth } from "../hooks/useAuth";
+import { useConfirm } from "../hooks/useConfirm";
 
 const statusColors: Record<string, string> = {
   pending: "badge-warning",
@@ -55,6 +56,7 @@ export default function ExpenseRequests() {
   const [sel, setSel] = useState<Set<number>>(new Set());
   const [showArchive, setShowArchive] = useState(false);
   const [archived, setArchived] = useState<ExpenseRequest[]>([]);
+  const confirm = useConfirm();
 
   const load = async () => {
     try {
@@ -71,7 +73,7 @@ export default function ExpenseRequests() {
       })));
     } catch (e) { console.error(e); }
   };
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/set-state-in-effect
 
   const loadPayments = async (er: ExpenseRequest) => {
     payRef.current = er.id;
@@ -118,8 +120,7 @@ export default function ExpenseRequests() {
           description: form.description || null,
           amount: +form.amount || 0,
           expenseType: form.expense_type,
-          requesterName: form.requester_name,
-          notes: form.notes || null,
+          requesterName: form.requester_name || null,
           adminId: admin?.id ?? null,
         });
       } else {
@@ -128,7 +129,7 @@ export default function ExpenseRequests() {
           description: form.description || null,
           amount: +form.amount || 0,
           expenseType: form.expense_type,
-          requesterName: form.requester_name,
+          requesterName: form.requester_name || null,
           notes: form.notes || null,
           adminId: admin?.id ?? null,
         });
@@ -143,7 +144,7 @@ export default function ExpenseRequests() {
   };
 
   const remove = async (id: number) => {
-    if (!confirm("Hapus pengajuan ini?")) return;
+    if (!(await confirm({ message: "Hapus pengajuan ini?" }))) return;
     try {
       await invoke("delete_expense_request", { id });
       load();
@@ -175,7 +176,7 @@ export default function ExpenseRequests() {
 
   const archiveSelected = async () => {
     if (sel.size === 0) return;
-    if (!confirm(`Arsipkan ${sel.size} data pengajuan biaya?`)) return;
+    if (!(await confirm({ message: `Arsipkan ${sel.size} data pengajuan biaya?` }))) return;
     try {
       await invoke("archive_records", { table: "expense_requests", ids: Array.from(sel) });
       setSel(new Set());

@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { Package, Plus } from "lucide-react";
 import Modal from "../components/Modal";
+import { useConfirm } from "../hooks/useConfirm";
 
 interface Part {
   id: number;
@@ -21,6 +22,7 @@ export default function Inventory() {
   const [edit, setEdit] = useState<Part | null>(null);
   const [form, setForm] = useState(emptyForm);
   const [stockForm, setStockForm] = useState({ qty: 1, reason: "" });
+  const confirm = useConfirm();
 
   const load = () => { invoke<Part[]>("get_parts").then(setParts).catch(console.error); };
   useEffect(load, []);
@@ -43,7 +45,7 @@ export default function Inventory() {
   };
 
   const remove = async (id: number) => {
-    if (!confirm("Hapus part ini?")) return;
+    if (!(await confirm({ message: "Hapus part ini?" }))) return;
     try {
       await invoke("delete_part", { id });
       load();

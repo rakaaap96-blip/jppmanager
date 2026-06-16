@@ -6,6 +6,7 @@ import Modal from "../components/Modal";
 import ArchiveModal from "../components/ArchiveModal";
 import type { MechanicKasbonBalance, CashAdvance, CashAdvanceRepayment } from "../types";
 import { useAuth } from "../hooks/useAuth";
+import { useConfirm } from "../hooks/useConfirm";
 
 const statusColors: Record<string, string> = { pending: "badge-warning", approved: "badge-success", rejected: "badge-danger", paid: "badge-info", settled: "badge-success" };
 const statusLabels: Record<string, string> = { pending: "Pending", approved: "Disetujui", rejected: "Ditolak", paid: "Dicairkan", settled: "Lunas" };
@@ -20,6 +21,7 @@ export default function CashAdvanceBalance() {
   const [repayForm, setRepayForm] = useState({ amount: "", notes: "" });
   const [showArchive, setShowArchive] = useState(false);
   const [archived, setArchived] = useState<CashAdvance[]>([]);
+  const confirm = useConfirm();
 
   const load = () => {
     Promise.all([
@@ -130,7 +132,7 @@ export default function CashAdvanceBalance() {
                     <td>
                       {adv.approval_status === "settled" && (
                         <button className="btn btn-ghost btn-sm" style={{ color: "var(--danger)" }} onClick={async () => {
-                          if (!confirm("Arsipkan kasbon #" + adv.id + "?")) return;
+                          if (!(await confirm({ message: "Arsipkan kasbon #" + adv.id + "?" }))) return;
                           try { await invoke("archive_records", { table: "cash_advances", ids: [adv.id] }); load(); } catch (e) { alert("Gagal: " + e); }
                         }} title="Arsipkan">
                           <Archive size={14} />

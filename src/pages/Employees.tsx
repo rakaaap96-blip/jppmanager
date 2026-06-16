@@ -6,6 +6,7 @@ import Modal from "../components/Modal";
 import DataTable from "../components/DataTable";
 import type { Column } from "../components/DataTable";
 import type { Employee } from "../types";
+import { useConfirm } from "../hooks/useConfirm";
 
 const emptyForm = { name: "", phone: "", employee_type: "mechanic", specialization: "", hire_date: "", salary: "" };
 
@@ -17,6 +18,7 @@ export default function Employees() {
   const [show, setShow] = useState(false);
   const [edit, setEdit] = useState<Employee | null>(null);
   const [form, setForm] = useState(emptyForm);
+  const confirm = useConfirm();
 
   const load = () => { invoke<Employee[]>("get_employees").then(setData).catch(console.error); };
   useEffect(load, []);
@@ -41,7 +43,7 @@ export default function Employees() {
   };
 
   const remove = async (id: number) => {
-    if (!confirm("Hapus karyawan ini?")) return;
+    if (!(await confirm({ message: "Hapus karyawan ini?" }))) return;
     try { await invoke("delete_employee", { adminId: admin?.id ?? null, id }); load(); } catch (e) { alert("Gagal menghapus: " + e); }
   };
 

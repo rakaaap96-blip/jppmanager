@@ -27,7 +27,10 @@ pub fn perform_auto_backup(data_dir: &Path) -> Result<(), String> {
     // Rotation: Keep last 10
     let mut backups: Vec<_> = fs::read_dir(&backup_dir)
         .map_err(|e| e.to_string())?
-        .filter_map(|entry| entry.ok())
+        .filter_map(|entry| {
+            let e = entry.ok()?;
+            if e.path().extension().map(|ext| ext == "db").unwrap_or(false) { Some(e) } else { None }
+        })
         .collect();
 
     backups.sort_by_key(|a| a.metadata().and_then(|m| m.modified()).ok());
@@ -555,20 +558,31 @@ pub fn init_db(conn: &Connection) {
     let admin_count: i64 = conn
         .query_row("SELECT COUNT(*) FROM admins", [], |r| r.get(0))
         .unwrap_or(0);
-    let has_valid_hash = conn
-        .query_row("SELECT COUNT(*) FROM admins WHERE pin LIKE '$2%'", [], |r| r.get(0))
-        .unwrap_or(0);
-    if admin_count == 0 || has_valid_hash == 0 {
+
+    if admin_count == 0 {
         let default_pin = hash("123456".to_string(), DEFAULT_COST)
             .expect("Failed to hash default admin PIN");
-        // Remove any plaintext admin records and re-seed
-        conn.execute("DELETE FROM admins", [])
-            .expect("Failed to clear admins for re-seed");
         conn.execute(
             "INSERT INTO admins (username, pin, role) VALUES (?1, ?2, 'admin')",
             params!["admin", default_pin],
         )
         .expect("Failed to seed default admin");
+    } else {
+        // Re-hash any plaintext PINs individually
+        let mut stmt = conn.prepare("SELECT id, pin FROM admins WHERE pin NOT LIKE '$2%'")
+            .expect("Failed to prepare plaintext check");
+        let plaintext_admins: Vec<(i64, String)> = stmt.query_map([], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        }).expect("Failed to query plaintext admins")
+        .filter_map(|r| r.ok()).collect();
+        drop(stmt);
+        for (aid, _plain_pin) in plaintext_admins {
+            let new_pin = hash("123456".to_string(), DEFAULT_COST)
+                .expect("Failed to hash PIN for migration");
+            conn.execute("UPDATE admins SET pin=?1 WHERE id=?2",
+                params![new_pin, aid])
+                .expect("Failed to update plaintext admin PIN");
+        }
     }
 
     // Settings table for configurable values
@@ -647,18 +661,119 @@ pub fn get_company_name(conn: &Connection) -> String {
 
 pub fn prepare_paginated<'a>(conn: &'a Connection, sql: &str, limit: Option<i64>, offset: Option<i64>) -> Result<rusqlite::Statement<'a>, String> {
     let mut final_sql = sql.to_string();
-    final_sql.push_str(&format!(" LIMIT {} OFFSET {}", limit.unwrap_or(-1), offset.unwrap_or(0)));
+    let l = limit.unwrap_or(100);
+    let o = offset.unwrap_or(0);
+    final_sql.push_str(&format!(" LIMIT {} OFFSET {}", l, o));
     conn.prepare(&final_sql).map_err(|e| e.to_string())
 }
 
 pub fn log_audit(conn: &Connection, admin_id: Option<i64>, action: &str, entity_type: &str, entity_id: Option<i64>, description: Option<&str>) {
     if let Err(e) = conn.execute("INSERT INTO audit_logs (admin_id, action, entity_type, entity_id, description) VALUES (?1, ?2, ?3, ?4, ?5)",
         params![admin_id, action, entity_type, entity_id, description]) {
-        eprintln!("Audit log insert failed: {}", e);
+        log::error!("Audit log insert failed: {}", e);
     }
+}
+
+pub fn verify_admin_exists(conn: &Connection, admin_id: i64) -> Result<(), String> {
+    conn.query_row("SELECT 1 FROM admins WHERE id=?1", params![admin_id], |_| Ok(()))
+        .map_err(|_| "Sesi admin tidak valid".to_string())?;
+    Ok(())
+}
+
+pub fn validate_source_path(source_path: &str) -> Result<String, String> {
+    let path = std::path::Path::new(source_path);
+    let canonical = path.canonicalize().map_err(|_| format!("File tidak ditemukan: {}", source_path))?;
+    if !canonical.is_file() {
+        return Err(format!("Path bukan file: {}", source_path));
+    }
+    Ok(canonical.to_string_lossy().to_string())
+}
+
+#[cfg(test)]
+pub fn init_test_db() -> Connection {
+    let conn = Connection::open_in_memory().expect("Failed to create in-memory DB");
+    init_db(&conn);
+    conn.execute("DELETE FROM admins", []).ok();
+    conn
 }
 
 pub fn base64_encode(bytes: &[u8]) -> String {
     use base64::{engine::general_purpose, Engine as _};
     general_purpose::STANDARD.encode(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_base64_encode() {
+        let b64 = base64_encode(b"hello");
+        assert_eq!(b64, "aGVsbG8=");
+    }
+
+    #[test]
+    fn test_base64_encode_empty() {
+        assert_eq!(base64_encode(b""), "");
+    }
+
+    #[test]
+    fn test_prepare_paginated_defaults() {
+        let conn = init_test_db();
+        let mut stmt = prepare_paginated(&conn, "SELECT 1", None, None).unwrap();
+        let val: i64 = stmt.query_row([], |r| r.get(0)).unwrap();
+        assert_eq!(val, 1);
+    }
+
+    #[test]
+    fn test_prepare_paginated_with_limit() {
+        let conn = init_test_db();
+        let mut stmt = prepare_paginated(&conn, "SELECT 1 UNION ALL SELECT 2", Some(1), None).unwrap();
+        let rows = stmt.query_map([], |_| Ok(())).expect("query_map failed");
+        let count = rows.count();
+        assert_eq!(count, 1);
+    }
+
+    #[test]
+    fn test_verify_admin_exists_success() {
+        let conn = init_test_db();
+        let hash = bcrypt::hash("123456", DEFAULT_COST).unwrap();
+        conn.execute("INSERT INTO admins (username, pin, role) VALUES ('test', ?1, 'admin')", params![hash]).unwrap();
+        let id = conn.last_insert_rowid();
+        assert!(verify_admin_exists(&conn, id).is_ok());
+    }
+
+    #[test]
+    fn test_verify_admin_exists_failure() {
+        let conn = init_test_db();
+        assert!(verify_admin_exists(&conn, 999).is_err());
+    }
+
+    #[test]
+    fn test_validate_source_path_invalid() {
+        assert!(validate_source_path("C:\\nonexistent_file_xyz").is_err());
+    }
+
+    #[test]
+    fn test_log_audit() {
+        let conn = init_test_db();
+        log_audit(&conn, Some(1), "test_action", "test_entity", Some(42), Some("Test description"));
+        let (action, entity_type, entity_id, description): (String, String, Option<i64>, Option<String>) =
+            conn.query_row("SELECT action, entity_type, entity_id, description FROM audit_logs WHERE id=1", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).unwrap();
+        assert_eq!(action, "test_action");
+        assert_eq!(entity_type, "test_entity");
+        assert_eq!(entity_id, Some(42));
+        assert_eq!(description, Some("Test description".to_string()));
+    }
+
+    #[test]
+    fn test_log_audit_null_fields() {
+        let conn = init_test_db();
+        log_audit(&conn, None, "action", "entity", None, None);
+        let (admin_id, entity_id, description): (Option<i64>, Option<i64>, Option<String>) =
+            conn.query_row("SELECT admin_id, entity_id, description FROM audit_logs WHERE id=1", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap();
+        assert!(admin_id.is_none());
+        assert!(entity_id.is_none());
+        assert!(description.is_none());
+    }
 }

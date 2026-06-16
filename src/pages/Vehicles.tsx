@@ -6,6 +6,7 @@ import Modal from "../components/Modal";
 import DataTable from "../components/DataTable";
 import type { Column } from "../components/DataTable";
 import type { Vehicle } from "../types";
+import { useConfirm } from "../hooks/useConfirm";
 
 const emptyForm = { plate: "", brand: "", model: "", year: "", notes: "" };
 
@@ -14,6 +15,7 @@ export default function Vehicles() {
   const [show, setShow] = useState(false);
   const [edit, setEdit] = useState<Vehicle | null>(null);
   const [form, setForm] = useState(emptyForm);
+  const confirm = useConfirm();
 
   const load = () => { invoke<Vehicle[]>("get_vehicles").then(setData).catch(console.error); };
   useEffect(load, []);
@@ -35,7 +37,7 @@ export default function Vehicles() {
   };
 
   const remove = async (id: number) => {
-    if (!confirm("Hapus kendaraan ini?")) return;
+    if (!(await confirm({ message: "Hapus kendaraan ini?" }))) return;
     try { await invoke("delete_vehicle", { id }); load(); } catch (e) { alert("Gagal menghapus: " + e); }
   };
 

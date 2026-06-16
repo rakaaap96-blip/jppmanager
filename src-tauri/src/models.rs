@@ -103,16 +103,6 @@ pub struct StockTransaction {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
-pub struct Mechanic {
-    pub id: i64,
-    pub name: String,
-    pub phone: Option<String>,
-    pub specialization: Option<String>,
-    pub hire_date: Option<String>,
-    pub salary: f64,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
 pub struct Driver {
     pub id: i64,
     pub name: String,

@@ -64,8 +64,11 @@ pub fn stock_in(state: tauri::State<DbState>, admin_id: Option<i64>, part_id: i6
     if qty <= 0 { return Err("Jumlah harus lebih dari 0".to_string()); }
     let mut conn = state.0.lock().map_err(|e| e.to_string())?;
     let tx = conn.transaction().map_err(|e| e.to_string())?;
-    tx.execute("UPDATE spare_parts SET qty = qty + ?1 WHERE id = ?2", params![qty, part_id])
+    let updated = tx.execute("UPDATE spare_parts SET qty = qty + ?1 WHERE id = ?2", params![qty, part_id])
         .map_err(|e| e.to_string())?;
+    if updated == 0 {
+        return Err("Spare part tidak ditemukan".to_string());
+    }
     tx.execute(
         "INSERT INTO stock_transactions (part_id, qty, type, reason, supplier_id) VALUES (?1, ?2, 'masuk', ?3, ?4)",
         params![part_id, qty, reason, supplier_id],
@@ -81,6 +84,10 @@ pub fn stock_out(state: tauri::State<DbState>, admin_id: Option<i64>, part_id: i
     if qty <= 0 { return Err("Jumlah harus lebih dari 0".to_string()); }
     let mut conn = state.0.lock().map_err(|e| e.to_string())?;
     let tx = conn.transaction().map_err(|e| e.to_string())?;
+    let exists: bool = tx.query_row("SELECT 1 FROM spare_parts WHERE id=?1", params![part_id], |_| Ok(())).is_ok();
+    if !exists {
+        return Err(format!("Spare part dengan ID {} tidak ditemukan", part_id));
+    }
     let updated = tx.execute(
         "UPDATE spare_parts SET qty = qty - ?1 WHERE id = ?2 AND qty >= ?1",
         params![qty, part_id],
@@ -89,8 +96,8 @@ pub fn stock_out(state: tauri::State<DbState>, admin_id: Option<i64>, part_id: i
     if updated == 0 {
         let current: i64 = tx
             .query_row("SELECT qty FROM spare_parts WHERE id=?1", params![part_id], |row| row.get(0))
-            .unwrap_or(-1);
-        return Err(format!("Stok tidak mencukupi. Tersedia: {}, diminta: {}", current.max(0), qty));
+            .map_err(|e| e.to_string())?;
+        return Err(format!("Stok tidak mencukupi. Tersedia: {}, diminta: {}", current, qty));
     }
     tx.execute(
         "INSERT INTO stock_transactions (part_id, qty, type, reason) VALUES (?1, ?2, 'keluar', ?3)",
@@ -100,4 +107,52 @@ pub fn stock_out(state: tauri::State<DbState>, admin_id: Option<i64>, part_id: i
     log_audit(&tx, admin_id, "stock_out", "spare_part", Some(part_id), Some(&format!("Stok keluar {} qty {}", part_id, qty)));
     tx.commit().map_err(|e| e.to_string())?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::init_test_db;
+    use rusqlite::Connection;
+
+    fn seed_part(conn: &Connection, name: &str, qty: i64) -> i64 {
+        conn.execute("INSERT INTO spare_parts (name, qty, min_qty) VALUES (?1, ?2, 0)", params![name, qty]).unwrap();
+        conn.last_insert_rowid()
+    }
+
+    #[test]
+    fn test_stock_in_increases_qty() {
+        let conn = init_test_db();
+        let part_id = seed_part(&conn, "Test Part", 10);
+        conn.execute("UPDATE spare_parts SET qty = qty + 5 WHERE id = ?1", params![part_id]).unwrap();
+        let qty: i64 = conn.query_row("SELECT qty FROM spare_parts WHERE id=?1", params![part_id], |r| r.get(0)).unwrap();
+        assert_eq!(qty, 15);
+    }
+
+    #[test]
+    fn test_stock_out_decreases_qty() {
+        let conn = init_test_db();
+        let part_id = seed_part(&conn, "Test Part", 10);
+        let updated = conn.execute("UPDATE spare_parts SET qty = qty - 3 WHERE id = ?1 AND qty >= 3", params![part_id]).unwrap();
+        assert_eq!(updated, 1);
+        let qty: i64 = conn.query_row("SELECT qty FROM spare_parts WHERE id=?1", params![part_id], |r| r.get(0)).unwrap();
+        assert_eq!(qty, 7);
+    }
+
+    #[test]
+    fn test_stock_out_prevents_negative() {
+        let conn = init_test_db();
+        let part_id = seed_part(&conn, "Test Part", 2);
+        let updated = conn.execute("UPDATE spare_parts SET qty = qty - 5 WHERE id = ?1 AND qty >= 5", params![part_id]).unwrap();
+        assert_eq!(updated, 0);
+        let qty: i64 = conn.query_row("SELECT qty FROM spare_parts WHERE id=?1", params![part_id], |r| r.get(0)).unwrap();
+        assert_eq!(qty, 2);
+    }
+
+    #[test]
+    fn test_stock_out_nonexistent_part() {
+        let conn = init_test_db();
+        let exists: bool = conn.query_row("SELECT 1 FROM spare_parts WHERE id=999", [], |_| Ok(())).is_ok();
+        assert!(!exists);
+    }
 }

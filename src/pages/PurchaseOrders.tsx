@@ -8,6 +8,7 @@ import DataTable from "../components/DataTable";
 import type { Column } from "../components/DataTable";
 import type { PurchaseOrder, PurchaseOrderItem, Supplier, Part, SupplierInvoiceAttachment } from "../types";
 import { useAuth } from "../hooks/useAuth";
+import { useConfirm } from "../hooks/useConfirm";
 
 const emptyForm = { supplier_id: 0, order_date: "", expected_date: "", notes: "" };
 
@@ -26,6 +27,7 @@ export default function PurchaseOrders() {
   const [sel, setSel] = useState<Set<number>>(new Set());
   const [showArchive, setShowArchive] = useState(false);
   const [archived, setArchived] = useState<PurchaseOrder[]>([]);
+  const confirm = useConfirm();
 
   const load = () => {
     invoke<PurchaseOrder[]>("get_purchase_orders").then(setData).catch(console.error);
@@ -53,7 +55,7 @@ export default function PurchaseOrders() {
   };
 
   const remove = async (id: number) => {
-    if (!confirm("Hapus PO ini?")) return;
+    if (!(await confirm({ message: "Hapus PO ini?" }))) return;
     try { await invoke("delete_purchase_order", { id }); load(); } catch (e) { alert("Gagal menghapus: " + e); }
   };
 
@@ -67,7 +69,7 @@ export default function PurchaseOrders() {
 
   const archiveSelected = async () => {
     if (sel.size === 0) return;
-    if (!confirm(`Arsipkan ${sel.size} data PO?`)) return;
+    if (!(await confirm({ message: `Arsipkan ${sel.size} data PO?` }))) return;
     try {
       await invoke("archive_records", { table: "purchase_orders", ids: Array.from(sel) });
       setSel(new Set());
@@ -102,7 +104,6 @@ export default function PurchaseOrders() {
 
   const handleUploadInvoice = async () => {
     if (!uploadPO || !uploadFile) return;
-    const ext = uploadFile.split(".").pop()?.toLowerCase() || "";
     try {
       await invoke("upload_supplier_invoice", {
         invoiceNumber: `PO#${uploadPO.poId}`,
@@ -110,11 +111,10 @@ export default function PurchaseOrders() {
         invoiceDate: uploadInvoiceDate || null,
         totalAmount: 0,
         sourcePath: uploadFile,
-        fileType: ext,
         poId: uploadPO.poId,
         expenseId: null,
         stockTransactionId: null,
-        uploadedBy: admin?.id || null,
+        adminId: admin?.id || null,
       });
       setUploadPO(null);
       setUploadFile("");
@@ -202,7 +202,7 @@ export default function PurchaseOrders() {
           </span>
         ) : (
           <span className="badge badge-danger">
-            <Upload size={12} onClick={() => { setUploadPO({ poId: r.id, supplierId: r.supplier_id }); setUploadInvoiceDate(new Date().toISOString().slice(0, 10)); }} style={{ cursor: "pointer" }} /> Belum Ada
+            <button className="btn btn-ghost btn-sm" onClick={() => { setUploadPO({ poId: r.id, supplierId: r.supplier_id }); setUploadInvoiceDate(new Date().toISOString().slice(0, 10)); }} title="Upload Invoice"><Upload size={12} /></button> Belum Ada
           </span>
         );
       },

@@ -1,5 +1,5 @@
 use rusqlite::params;
-use crate::db::{DbState, DataDirState, log_audit, get_company_name, prepare_paginated, base64_encode};
+use crate::db::{DbState, DataDirState, log_audit, get_company_name, prepare_paginated, base64_encode, validate_source_path};
 use crate::models::{Repair, RepairPart, TravelPermitWithDriver, TravelMoneyWithDetails, TravelMoneyInstallment, ProofOfDelivery, PodPhotoUpload};
 use printpdf::*;
 use std::fs::File;
@@ -58,6 +58,7 @@ pub fn delete_repair(state: tauri::State<DbState>, admin_id: Option<i64>, id: i6
 
 #[tauri::command]
 pub fn add_repair_part(state: tauri::State<DbState>, admin_id: Option<i64>, repair_id: i64, part_id: i64, qty: i64, price: f64) -> Result<(), String> {
+    if qty <= 0 { return Err("Jumlah harus lebih dari 0".to_string()); }
     let mut conn = state.0.lock().map_err(|e| e.to_string())?;
     let tx = conn.transaction().map_err(|e| e.to_string())?;
     
@@ -370,7 +371,7 @@ pub fn settle_travel_money(state: tauri::State<DbState>, admin_id: Option<i64>, 
     let (total, paid, ded): (f64, f64, f64) = tx.query_row("SELECT total_amount, paid_amount, kasbon_deduction FROM travel_money WHERE id=?1", params![travel_money_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(|e| e.to_string())?;
     let remaining = total - paid - ded;
     if remaining > 0.0 {
-        let inst_num: i64 = tx.query_row("SELECT COUNT(*) + 1 FROM travel_money_installments WHERE travel_money_id=?1", params![travel_money_id], |r| r.get(0)).unwrap_or(1);
+        let inst_num: i64 = tx.query_row("SELECT COUNT(*) + 1 FROM travel_money_installments WHERE travel_money_id=?1", params![travel_money_id], |r| r.get(0)).map_err(|e| e.to_string())?;
         tx.execute("INSERT INTO travel_money_installments (travel_money_id, installment_number, amount, notes) VALUES (?1, ?2, ?3, 'Pelunasan langsung')", params![travel_money_id, inst_num, remaining]).map_err(|e| e.to_string())?;
         tx.execute("UPDATE travel_money SET paid_amount = paid_amount + ?1, installment_count = installment_count + 1, status = 'paid' WHERE id = ?2", params![remaining, travel_money_id]).map_err(|e| e.to_string())?;
         log_audit(&tx, admin_id, "settle", "travel_money", Some(travel_money_id), Some(&format!("Settle travel money #{}", travel_money_id)));
@@ -381,13 +382,13 @@ pub fn settle_travel_money(state: tauri::State<DbState>, admin_id: Option<i64>, 
 
 // --- POD ---
 #[tauri::command]
-pub fn add_proof_of_delivery(state: tauri::State<DbState>, client_id: i64, invoice_id: Option<i64>, driver_name: Option<String>, total_orders: i64, notes: Option<String>) -> Result<i64, String> {
+pub fn add_proof_of_delivery(state: tauri::State<DbState>, admin_id: Option<i64>, client_id: i64, invoice_id: Option<i64>, driver_name: Option<String>, total_orders: i64, notes: Option<String>) -> Result<i64, String> {
     let conn = state.0.lock().map_err(|e| e.to_string())?;
     conn.execute("INSERT INTO proof_of_deliveries (client_id, invoice_id, driver_name, total_orders, status, notes) VALUES (?1, ?2, ?3, ?4, 'with_driver', ?5)",
         params![client_id, invoice_id, driver_name, total_orders, notes]
     ).map_err(|e| e.to_string())?;
     let id = conn.last_insert_rowid();
-    log_audit(&conn, None, "add", "proof_of_delivery", Some(id), Some(&format!("Add POD #{} for client #{}", id, client_id)));
+    log_audit(&conn, admin_id, "add", "proof_of_delivery", Some(id), Some(&format!("Tambah POD #{} untuk klien #{}", id, client_id)));
     Ok(id)
 }
 
@@ -401,7 +402,7 @@ pub fn delete_proof_of_delivery(state: tauri::State<DbState>, admin_id: Option<i
 }
 
 #[tauri::command]
-pub fn get_proof_of_deliveries(state: tauri::State<DbState>, limit: Option<i64>, offset: Option<i64>) -> Result<Vec<ProofOfDelivery>, String> {
+pub fn get_proof_of_deliveries(state: tauri::State<DbState>, _limit: Option<i64>, _offset: Option<i64>) -> Result<Vec<ProofOfDelivery>, String> {
     let conn = state.0.lock().map_err(|e| e.to_string())?;
     let mut stmt = conn.prepare("SELECT p.id, p.client_id, c.name, p.invoice_id, i.id, p.driver_name, p.total_orders, p.status, p.notes, p.created_at, p.received_at, p.archived, p.archived_at FROM proof_of_deliveries p JOIN clients c ON p.client_id = c.id LEFT JOIN invoices i ON p.invoice_id = i.id WHERE COALESCE(p.archived, 0) = 0 ORDER BY p.id DESC").map_err(|e| e.to_string())?;
     let items = stmt.query_map([], |row| {
@@ -423,20 +424,20 @@ pub fn get_archived_proof_of_deliveries(state: tauri::State<DbState>) -> Result<
 #[tauri::command]
 pub fn upload_pod_photo(state: tauri::State<DbState>, data_dir: tauri::State<DataDirState>, admin_id: Option<i64>, pod_id: i64, source_path: String) -> Result<(), String> {
     let conn = state.0.lock().map_err(|e| e.to_string())?;
-    let ext = source_path.split('.').last().unwrap_or("jpg").to_lowercase();
+    let validated = validate_source_path(&source_path)?;
+    let ext = validated.split('.').last().unwrap_or("jpg").to_lowercase();
     let filename = format!("pod_{}_{}.{}", pod_id, chrono::Local::now().format("%Y%m%d_%H%M%S"), ext);
     let pod_dir = data_dir.0.join("pod_photos");
     std::fs::create_dir_all(&pod_dir).map_err(|e| e.to_string())?;
     let dest = pod_dir.join(&filename);
     let dest_str = dest.to_string_lossy().to_string();
     
-    let bytes = std::fs::read(&source_path).map_err(|e| format!("Gagal membaca file: {}", e))?;
+    let bytes = std::fs::read(&validated).map_err(|e| format!("Gagal membaca file: {}", e))?;
     let file_size = bytes.len() as i64;
     std::fs::write(&dest, &bytes).map_err(|e| format!("Gagal menyimpan file: {}", e))?;
     
-    let u_id = admin_id.unwrap_or(1);
     conn.execute("INSERT INTO pod_photos (pod_id, file_name, stored_path, file_size, uploaded_by) VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![pod_id, filename, dest_str, file_size, u_id]
+        params![pod_id, filename, dest_str, file_size, admin_id]
     ).map_err(|e| e.to_string())?;
     
     // update status to received

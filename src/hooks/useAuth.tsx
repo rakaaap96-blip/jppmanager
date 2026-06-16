@@ -3,7 +3,7 @@ import type { AdminInfo } from "../types";
 
 export interface AuthContextType {
   admin: AdminInfo | null;
-  setAdmin: (a: AdminInfo | null) => void;
+  setAdmin: React.Dispatch<React.SetStateAction<AdminInfo | null>>;
 }
 
 const noopSetAdmin = () => { console.warn("useAuth digunakan di luar AuthContext.Provider"); };

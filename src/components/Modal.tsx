@@ -11,27 +11,22 @@ interface ModalProps {
 
 export default function Modal({ open, title, onClose, children, closable = true }: ModalProps) {
   const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-  
+  useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
+
   useEffect(() => {
     if (!open) return;
-    
     document.body.style.overflow = "hidden";
-    
-    const handler = (e: KeyboardEvent) => { 
-      if (closable && e.key === "Escape") onCloseRef.current(); 
+
+    const handler = (e: KeyboardEvent) => {
+      if (closable && e.key === "Escape") onCloseRef.current();
     };
     document.addEventListener("keydown", handler);
-    
+
     return () => {
       document.removeEventListener("keydown", handler);
       document.body.style.overflow = "unset";
     };
   }, [open, closable]);
-
-  useEffect(() => {
-    return () => { document.body.style.overflow = "unset"; };
-  }, []);
 
   if (!open) return null;
 

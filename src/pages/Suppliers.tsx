@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Plus, Pencil, Trash2 } from "lucide-react";
 import Modal from "../components/Modal";
 import DataTable from "../components/DataTable";
+import { useConfirm } from "../hooks/useConfirm";
 import type { Column } from "../components/DataTable";
 import type { Supplier } from "../types";
 
@@ -13,6 +14,7 @@ export default function Suppliers() {
   const [show, setShow] = useState(false);
   const [edit, setEdit] = useState<Supplier | null>(null);
   const [form, setForm] = useState(emptyForm);
+  const confirm = useConfirm();
 
   const load = () => { invoke<Supplier[]>("get_suppliers").then(setData).catch(console.error); };
   useEffect(load, []);
@@ -34,7 +36,7 @@ export default function Suppliers() {
   };
 
   const remove = async (id: number) => {
-    if (!confirm("Hapus supplier ini?")) return;
+    if (!(await confirm({ message: "Hapus supplier ini?" }))) return;
     try { await invoke("delete_supplier", { id }); load(); } catch (e) { alert("Gagal menghapus: " + e); }
   };
 

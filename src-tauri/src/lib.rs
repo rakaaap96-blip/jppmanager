@@ -12,6 +12,8 @@ use crate::db::{DbState, DataDirState, init_db, perform_auto_backup};
 use crate::commands::*;
 
 pub fn run() {
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
+
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
@@ -21,7 +23,7 @@ pub fn run() {
             
             // Auto Backup
             if let Err(e) = perform_auto_backup(&data_dir) {
-                eprintln!("Auto backup failed: {}", e);
+                log::error!("Auto backup failed: {}", e);
             }
 
             let db_path = data_dir.join("jpp_manager.db");
@@ -160,7 +162,7 @@ pub fn run() {
             ops::get_pod_photo_file,
 
             // Admin
-            admin::login,
+            admin::verify_admin,
             admin::get_enhanced_dashboard_stats,
             admin::get_todos,
             admin::toggle_todo,
@@ -174,12 +176,16 @@ pub fn run() {
             admin::add_reminder,
             admin::delete_reminder,
             admin::toggle_reminder,
+            admin::get_mechanics,
             admin::get_employees,
             admin::add_employee,
             admin::update_employee,
             admin::delete_employee,
             admin::archive_records,
             admin::unarchive_record,
+            admin::get_approvals,
+            admin::approve_entity,
+            admin::reject_entity,
 
             // Reports
             reports::generate_invoice_pdf,
