@@ -1,7 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
-import { Database, Plus, Pencil } from "lucide-react";
+import { Database, Plus, Pencil, Trash2 } from "lucide-react";
 import { useAuth } from "../hooks/useAuth";
+import { useConfirm } from "../hooks/useConfirm";
 import type { AdminInfo } from "../types";
 import Modal from "../components/Modal";
 
@@ -18,6 +19,7 @@ export default function Admin() {
   const [clearMsg, setClearMsg] = useState("");
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [editId, setEditId] = useState<number | null>(null);
+  const confirm = useConfirm();
 
   const load = () => {
     invoke<AdminInfo[]>("get_admins").then(setAdmins).catch(console.error);
@@ -93,6 +95,17 @@ export default function Admin() {
     setShowClearConfirm(true);
   };
 
+  const handleDelete = async (id: number, username: string) => {
+    if (!(await confirm({ message: `Hapus akun "${username}"?` }))) return;
+    if (!admin) return;
+    try {
+      await invoke("delete_admin", { adminId: admin.id, id });
+      load();
+    } catch (e) {
+      alert("Gagal: " + e);
+    }
+  };
+
   const confirmClear = async () => {
     if (!admin) return;
     setShowClearConfirm(false);
@@ -120,22 +133,56 @@ export default function Admin() {
         <div className="table-wrapper compact-table">
           <table className="table">
             <thead>
-              <tr><th>ID</th><th>Username</th><th>Role</th><th></th></tr>
+              <tr>
+                <th>ID</th>
+                <th>Username</th>
+                <th>Role</th>
+                <th></th>
+              </tr>
             </thead>
             <tbody>
               {admins.length === 0 && (
-                <tr><td colSpan={4} style={{ textAlign: "center", color: "var(--text-muted)" }}>Belum ada akun</td></tr>
+                <tr>
+                  <td colSpan={4} style={{ textAlign: "center", color: "var(--text-muted)" }}>
+                    Belum ada akun
+                  </td>
+                </tr>
               )}
               {admins.map((a) => (
                 <tr
                   key={a.id}
                   onClick={() => selectAdmin(a)}
-                  style={{ cursor: "pointer", background: a.id === editId ? "var(--bg-active, rgba(59,130,246,0.08))" : undefined }}
+                  style={{
+                    cursor: "pointer",
+                    background:
+                      a.id === editId ? "var(--bg-active, rgba(59,130,246,0.08))" : undefined,
+                  }}
                 >
                   <td>{a.id}</td>
                   <td>{a.username}</td>
-                  <td><span className={`badge ${a.role === "owner" ? "badge-warning" : "badge-info"}`}>{a.role}</span></td>
-                  <td><Pencil size={14} /></td>
+                  <td>
+                    <span
+                      className={`badge ${a.role === "owner" ? "badge-warning" : "badge-info"}`}
+                    >
+                      {a.role}
+                    </span>
+                  </td>
+                  <td style={{ display: "flex", gap: 4, alignItems: "center" }}>
+                    <Pencil size={14} />
+                    {admin?.role === "owner" && a.role !== "owner" && (
+                      <button
+                        className="btn btn-ghost btn-sm"
+                        style={{ color: "var(--danger)", padding: 0 }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDelete(a.id, a.username);
+                        }}
+                        title="Hapus admin"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -154,11 +201,21 @@ export default function Admin() {
           </div>
           <div className="form-group">
             <label>PIN Baru</label>
-            <input type="password" value={pin} onChange={(e) => setPin(e.target.value)} placeholder="Minimal 4 karakter" />
+            <input
+              type="password"
+              value={pin}
+              onChange={(e) => setPin(e.target.value)}
+              placeholder="Minimal 4 karakter"
+            />
           </div>
           <div className="form-group">
             <label>Konfirmasi PIN</label>
-            <input type="password" value={confirmPin} onChange={(e) => setConfirmPin(e.target.value)} placeholder="Ulangi PIN" />
+            <input
+              type="password"
+              value={confirmPin}
+              onChange={(e) => setConfirmPin(e.target.value)}
+              placeholder="Ulangi PIN"
+            />
           </div>
           <div className="form-group">
             <label>Role</label>
@@ -172,27 +229,48 @@ export default function Admin() {
             <button className="btn btn-primary" onClick={handleSave}>
               {editId ? "Simpan Perubahan" : "Tambah Akun"}
             </button>
-            {saved && <span style={{ color: "var(--success)", fontSize: 13, fontWeight: 500 }}>Tersimpan ✓</span>}
+            {saved && (
+              <span style={{ color: "var(--success)", fontSize: 13, fontWeight: 500 }}>
+                Tersimpan ✓
+              </span>
+            )}
           </div>
         </div>
       </div>
 
       {admin?.role === "owner" && (
-      <div className="card">
-        <div className="card-header">
-          <h3><Database size={16} /> Reset Database</h3>
-        </div>
-        <div style={{ fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.8 }}>
-          <p>Hapus semua data transaksi, master data, dan file yang terupload. Akun admin/owner tetap aman.</p>
-          <p style={{ fontSize: 12, color: "var(--danger)", marginTop: 4 }}>Tindakan ini tidak dapat dibatalkan!</p>
-          <div style={{ marginTop: 12, display: "flex", alignItems: "center", gap: 12 }}>
-            <button className="btn btn-danger" onClick={handleClear} disabled={clearing}>
-              <Database size={16} /> {clearing ? "Menghapus..." : "Hapus Semua Data"}
-            </button>
-            {clearMsg && <span style={{ color: clearMsg.includes("Gagal") ? "var(--danger)" : "var(--success)", fontSize: 13, fontWeight: 500 }}>{clearMsg}</span>}
+        <div className="card">
+          <div className="card-header">
+            <h3>
+              <Database size={16} /> Reset Database
+            </h3>
+          </div>
+          <div style={{ fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.8 }}>
+            <p>
+              Hapus semua data transaksi, master data, dan file yang terupload. Akun admin/owner
+              tetap aman.
+            </p>
+            <p style={{ fontSize: 12, color: "var(--danger)", marginTop: 4 }}>
+              Tindakan ini tidak dapat dibatalkan!
+            </p>
+            <div style={{ marginTop: 12, display: "flex", alignItems: "center", gap: 12 }}>
+              <button className="btn btn-danger" onClick={handleClear} disabled={clearing}>
+                <Database size={16} /> {clearing ? "Menghapus..." : "Hapus Semua Data"}
+              </button>
+              {clearMsg && (
+                <span
+                  style={{
+                    color: clearMsg.includes("Gagal") ? "var(--danger)" : "var(--success)",
+                    fontSize: 13,
+                    fontWeight: 500,
+                  }}
+                >
+                  {clearMsg}
+                </span>
+              )}
+            </div>
           </div>
         </div>
-      </div>
       )}
 
       <div className="card">
@@ -200,13 +278,19 @@ export default function Admin() {
           <h3>Tentang Aplikasi</h3>
         </div>
         <div style={{ fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.8 }}>
-          <p><strong>JPP Manager</strong> v0.1.0</p>
+          <p>
+            <strong>JPP Manager</strong> v0.1.0
+          </p>
           <p>Manajemen Armada & Inventaris — PT Jaya Pasifik Permana</p>
           <p>Database: SQLite Offline</p>
         </div>
       </div>
 
-      <Modal open={showClearConfirm} title="Konfirmasi Hapus Semua Data" onClose={() => setShowClearConfirm(false)}>
+      <Modal
+        open={showClearConfirm}
+        title="Konfirmasi Hapus Semua Data"
+        onClose={() => setShowClearConfirm(false)}
+      >
         <p style={{ marginBottom: 12, lineHeight: 1.6 }}>
           Anda yakin ingin menghapus <strong>SEMUA</strong> data berikut?
         </p>
@@ -225,8 +309,12 @@ export default function Admin() {
           Tindakan ini tidak dapat dibatalkan!
         </p>
         <div className="modal-actions" style={{ marginTop: 16 }}>
-          <button className="btn btn-outline" onClick={() => setShowClearConfirm(false)}>Batal</button>
-          <button className="btn btn-danger" onClick={confirmClear}>Ya, Hapus Semua</button>
+          <button className="btn btn-outline" onClick={() => setShowClearConfirm(false)}>
+            Batal
+          </button>
+          <button className="btn btn-danger" onClick={confirmClear}>
+            Ya, Hapus Semua
+          </button>
         </div>
       </Modal>
     </div>

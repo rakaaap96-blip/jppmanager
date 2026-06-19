@@ -5,27 +5,11 @@ import { useAuth } from "../hooks/useAuth";
 import { useConfirm } from "../hooks/useConfirm";
 import Modal from "../components/Modal";
 import ArchiveModal from "../components/ArchiveModal";
-
-interface Invoice {
-  id: number;
-  client_id: number;
-  total: number;
-  paid: number;
-  status: string;
-  due_date: string | null;
-  attached_delivery_orders: number;
-  created_at: string;
-  archived?: number;
-  archived_at?: string | null;
-}
-
-interface Client {
-  id: number;
-  name: string;
-}
+import type { Invoice, Client } from "../types";
 
 function StatusBadge({ status }: { status: string }) {
-  const cls = status === "Lunas" ? "badge-success" : status === "Angsuran" ? "badge-warning" : "badge-danger";
+  const cls =
+    status === "Lunas" ? "badge-success" : status === "Angsuran" ? "badge-warning" : "badge-danger";
   return <span className={`badge ${cls}`}>{status}</span>;
 }
 
@@ -35,7 +19,12 @@ export default function Invoices() {
   const [clients, setClients] = useState<Client[]>([]);
   const [showInv, setShowInv] = useState(false);
   const [showPay, setShowPay] = useState<number | null>(null);
-  const [invForm, setInvForm] = useState({ client_id: 0, total: "", due_date: "", attached_delivery_orders: "" });
+  const [invForm, setInvForm] = useState({
+    clientId: 0,
+    total: "",
+    dueDate: "",
+    attachedDeliveryOrders: "",
+  });
   const [payForm, setPayForm] = useState({ amount: "", method: "Tunai" });
   const [sel, setSel] = useState<Set<number>>(new Set());
   const [showArchive, setShowArchive] = useState(false);
@@ -51,7 +40,7 @@ export default function Invoices() {
   useEffect(load, []);
 
   const filtered = invoices.filter((inv) => {
-    if (filterClient && inv.client_id !== +filterClient) return false;
+    if (filterClient && inv.clientId !== +filterClient) return false;
     if (filterStatus && inv.status !== filterStatus) return false;
     return true;
   });
@@ -60,16 +49,32 @@ export default function Invoices() {
     try {
       const r = await invoke<Invoice[]>("get_archived_invoices");
       setArchived(r);
-    } catch { setArchived([]); }
+    } catch {
+      setArchived([]);
+    }
   };
 
   const addInvoice = async () => {
     try {
-      if (!invForm.client_id) { alert("Pilih klien terlebih dahulu."); return; }
-      if (+invForm.total <= 0) { alert("Total invoice harus lebih dari 0."); return; }
-      await invoke("add_invoice", { clientId: invForm.client_id, total: +invForm.total || 0, dueDate: invForm.due_date || null, attachedDeliveryOrders: invForm.attached_delivery_orders ? +invForm.attached_delivery_orders : 0, adminId: admin?.id ?? null });
+      if (!invForm.clientId) {
+        alert("Pilih klien terlebih dahulu.");
+        return;
+      }
+      if (+invForm.total <= 0) {
+        alert("Total invoice harus lebih dari 0.");
+        return;
+      }
+      await invoke("add_invoice", {
+        clientId: invForm.clientId,
+        total: +invForm.total || 0,
+        dueDate: invForm.dueDate || null,
+        attachedDeliveryOrders: invForm.attachedDeliveryOrders
+          ? +invForm.attachedDeliveryOrders
+          : 0,
+        adminId: admin?.id ?? null,
+      });
       setShowInv(false);
-      setInvForm({ client_id: 0, total: "", due_date: "", attached_delivery_orders: "" });
+      setInvForm({ clientId: 0, total: "", dueDate: "", attachedDeliveryOrders: "" });
       load();
     } catch (e) {
       alert("Gagal membuat invoice: " + e);
@@ -79,7 +84,12 @@ export default function Invoices() {
   const addPayment = async () => {
     try {
       if (showPay === null) return;
-      await invoke("add_payment", { adminId: admin?.id ?? null, invoiceId: showPay, amount: +payForm.amount || 0, method: payForm.method });
+      await invoke("add_payment", {
+        adminId: admin?.id ?? null,
+        invoiceId: showPay,
+        amount: +payForm.amount || 0,
+        method: payForm.method,
+      });
       setShowPay(null);
       setPayForm({ amount: "", method: "Tunai" });
       load();
@@ -91,7 +101,8 @@ export default function Invoices() {
   const toggle = (id: number) => {
     setSel((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) next.delete(id); else next.add(id);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
       return next;
     });
   };
@@ -112,20 +123,30 @@ export default function Invoices() {
       await invoke("archive_records", { table: "invoices", ids: Array.from(sel) });
       setSel(new Set());
       load();
-    } catch (e) { alert("Gagal mengarsip: " + e); }
+    } catch (e) {
+      alert("Gagal mengarsip: " + e);
+    }
   };
 
   const clientName = (id: number) => clients.find((c) => c.id === id)?.name || `Klien #${id}`;
 
-  const allLunasSelected = filtered.filter((i) => i.status === "Lunas").length > 0 && filtered.filter((i) => i.status === "Lunas").every((i) => sel.has(i.id));
+  const allLunasSelected =
+    filtered.filter((i) => i.status === "Lunas").length > 0 &&
+    filtered.filter((i) => i.status === "Lunas").every((i) => sel.has(i.id));
 
   return (
-    <div>
+    <div className="page-container">
       <div className="card">
         <div className="card-header">
           <h3>Invoice</h3>
           <div style={{ display: "flex", gap: 8 }}>
-            <button className="btn btn-outline" onClick={() => { setShowArchive(true); loadArchived(); }}>
+            <button
+              className="btn btn-outline"
+              onClick={() => {
+                setShowArchive(true);
+                loadArchived();
+              }}
+            >
               <Archive size={16} /> Tampilkan Arsip
             </button>
             <button className="btn btn-primary" disabled={sel.size === 0} onClick={archiveSelected}>
@@ -139,11 +160,23 @@ export default function Invoices() {
         </div>
 
         <div style={{ display: "flex", gap: 8, padding: "0 24px 16px", alignItems: "center" }}>
-          <select value={filterClient} onChange={(e) => setFilterClient(e.target.value)} style={{ maxWidth: 200 }}>
+          <select
+            value={filterClient}
+            onChange={(e) => setFilterClient(e.target.value)}
+            style={{ maxWidth: 200 }}
+          >
             <option value="">Semua Klien</option>
-            {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            {clients.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
           </select>
-          <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} style={{ maxWidth: 160 }}>
+          <select
+            value={filterStatus}
+            onChange={(e) => setFilterStatus(e.target.value)}
+            style={{ maxWidth: 160 }}
+          >
             <option value="">Semua Status</option>
             <option value="Piutang">Piutang</option>
             <option value="Angsuran">Angsuran</option>
@@ -156,7 +189,12 @@ export default function Invoices() {
             <thead>
               <tr>
                 <th style={{ width: 40 }}>
-                  <input type="checkbox" checked={allLunasSelected} onChange={toggleAll} disabled={filtered.filter((i) => i.status === "Lunas").length === 0} />
+                  <input
+                    type="checkbox"
+                    checked={allLunasSelected}
+                    onChange={toggleAll}
+                    disabled={filtered.filter((i) => i.status === "Lunas").length === 0}
+                  />
                 </th>
                 <th>ID</th>
                 <th>Klien</th>
@@ -171,7 +209,7 @@ export default function Invoices() {
             <tbody>
               {filtered.length === 0 ? (
                 <tr>
-                    <td colSpan={9}>
+                  <td colSpan={9}>
                     <div className="empty-state">
                       <FileText size={48} />
                       <p>Belum ada invoice</p>
@@ -185,18 +223,34 @@ export default function Invoices() {
                   return (
                     <tr key={inv.id}>
                       <td>
-                        <input type="checkbox" checked={sel.has(inv.id)} disabled={!canArchive} title={!canArchive ? "Belum Lunas" : ""} onChange={() => toggle(inv.id)} />
+                        <input
+                          type="checkbox"
+                          checked={sel.has(inv.id)}
+                          disabled={!canArchive}
+                          title={!canArchive ? "Belum Lunas" : ""}
+                          onChange={() => toggle(inv.id)}
+                        />
                       </td>
                       <td style={{ fontWeight: 600 }}>#{inv.id}</td>
-                      <td>{clientName(inv.client_id)}</td>
+                      <td>{clientName(inv.clientId)}</td>
                       <td>{inv.total.toLocaleString("id-ID")}</td>
                       <td>{inv.paid.toLocaleString("id-ID")}</td>
                       <td style={{ fontWeight: 600 }}>{sisa.toLocaleString("id-ID")}</td>
-                      <td><StatusBadge status={inv.status} /></td>
-                      <td>{inv.attached_delivery_orders}</td>
+                      <td>
+                        <StatusBadge status={inv.status} />
+                      </td>
+                      <td>{inv.attachedDeliveryOrders}</td>
                       <td>
                         {inv.status !== "Lunas" && (
-                          <button className="btn btn-ghost btn-sm" onClick={() => { setShowPay(inv.id); setPayForm({ amount: String(sisa), method: "Tunai" }); }}>Bayar</button>
+                          <button
+                            className="btn btn-ghost btn-sm"
+                            onClick={() => {
+                              setShowPay(inv.id);
+                              setPayForm({ amount: String(sisa), method: "Tunai" });
+                            }}
+                          >
+                            Bayar
+                          </button>
                         )}
                       </td>
                     </tr>
@@ -214,55 +268,99 @@ export default function Invoices() {
         onClose={() => setShowArchive(false)}
         archived={archived}
         columns={[
-          { key: "id", label: "ID", render: (r: any) => `#${r.id}` },
-          { key: "client", label: "Klien", render: (r: any) => clientName(r.client_id) },
-          { key: "total", label: "Total", render: (r: any) => (r.total || 0).toLocaleString("id-ID") },
+          { key: "id", label: "ID", render: (r) => `#${r.id}` },
+          { key: "client", label: "Klien", render: (r) => clientName(r.clientId) },
+          { key: "total", label: "Total", render: (r) => (r.total || 0).toLocaleString("id-ID") },
         ]}
-        onRestore={async (item) => { try { await invoke("unarchive_record", { table: "invoices", id: item.id }); loadArchived(); load(); } catch (e) { alert("Gagal: " + e); } }}
+        onRestore={async (item) => {
+          try {
+            await invoke("unarchive_record", { table: "invoices", id: item.id });
+            loadArchived();
+            load();
+          } catch (e) {
+            alert("Gagal: " + e);
+          }
+        }}
       />
 
       <Modal open={showInv} title="Invoice Baru" onClose={() => setShowInv(false)}>
         <div className="form-group">
           <label>Klien</label>
-          <select value={invForm.client_id} onChange={(e) => setInvForm({ ...invForm, client_id: +e.target.value })}>
+          <select
+            value={invForm.clientId}
+            onChange={(e) => setInvForm({ ...invForm, clientId: +e.target.value })}
+          >
             <option value={0}>Pilih klien...</option>
-            {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            {clients.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
           </select>
         </div>
         <div className="form-group">
           <label>Total (Rp)</label>
-          <input type="number" value={invForm.total} onChange={(e) => setInvForm({ ...invForm, total: e.target.value })} />
+          <input
+            type="number"
+            min={0}
+            value={invForm.total}
+            onChange={(e) => setInvForm({ ...invForm, total: e.target.value })}
+          />
         </div>
         <div className="form-group">
           <label>Jatuh Tempo</label>
-          <input type="date" value={invForm.due_date} onChange={(e) => setInvForm({ ...invForm, due_date: e.target.value })} />
+          <input
+            type="date"
+            value={invForm.dueDate}
+            onChange={(e) => setInvForm({ ...invForm, dueDate: e.target.value })}
+          />
         </div>
         <div className="form-group">
           <label>Jumlah Delivery Order</label>
-          <input type="number" value={invForm.attached_delivery_orders} onChange={(e) => setInvForm({ ...invForm, attached_delivery_orders: e.target.value })} />
+          <input
+            type="number"
+            value={invForm.attachedDeliveryOrders}
+            onChange={(e) => setInvForm({ ...invForm, attachedDeliveryOrders: e.target.value })}
+          />
         </div>
         <div className="modal-actions">
-          <button className="btn btn-outline" onClick={() => setShowInv(false)}>Batal</button>
-          <button className="btn btn-primary" onClick={addInvoice}>Buat Invoice</button>
+          <button className="btn btn-outline" onClick={() => setShowInv(false)}>
+            Batal
+          </button>
+          <button className="btn btn-primary" onClick={addInvoice}>
+            Buat Invoice
+          </button>
         </div>
       </Modal>
 
       <Modal open={showPay !== null} title="Catat Pembayaran" onClose={() => setShowPay(null)}>
         <div className="form-group">
           <label>Jumlah Bayar (Rp)</label>
-          <input type="number" value={payForm.amount} onChange={(e) => setPayForm({ ...payForm, amount: e.target.value })} />
+          <input
+            type="number"
+            min={0}
+            value={payForm.amount}
+            onChange={(e) => setPayForm({ ...payForm, amount: e.target.value })}
+          />
         </div>
         <div className="form-group">
           <label>Metode</label>
-          <select value={payForm.method} onChange={(e) => setPayForm({ ...payForm, method: e.target.value })}>
+          <select
+            value={payForm.method}
+            onChange={(e) => setPayForm({ ...payForm, method: e.target.value })}
+          >
             <option>Tunai</option>
             <option>Transfer</option>
             <option>Cek</option>
           </select>
         </div>
         <div className="modal-actions">
-          <button className="btn btn-outline" onClick={() => setShowPay(null)}>Batal</button>
-          <button className="btn btn-success" onClick={addPayment}>Simpan Bayar</button>
+          <button className="btn btn-outline" onClick={() => setShowPay(null)}>
+            Batal
+          </button>
+          <button className="btn btn-success" onClick={addPayment}>
+            Simpan Bayar
+          </button>
         </div>
       </Modal>
     </div>

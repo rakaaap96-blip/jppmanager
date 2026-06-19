@@ -2,11 +2,28 @@ import { useState, useEffect, useMemo } from "react";
 import { useAuth } from "../hooks/useAuth";
 import logoSrc from "../assets/logo.png";
 import {
-  LayoutDashboard, Package, Truck, Store, Users, FileText, ListTodo,
-  FileBarChart, Settings, LogOut, Wrench, UserCircle, DollarSign,
-  History, ShoppingCart, Bell,
-  ChevronDown, Database, ArrowLeftRight, MoreHorizontal, CheckSquare,
-  Menu, ChevronLeft
+  LayoutDashboard,
+  Package,
+  Truck,
+  Store,
+  Users,
+  FileText,
+  ListTodo,
+  FileBarChart,
+  Settings,
+  LogOut,
+  Wrench,
+  UserCircle,
+  DollarSign,
+  History,
+  ShoppingCart,
+  ChevronDown,
+  Database,
+  ArrowLeftRight,
+  MoreHorizontal,
+  CheckSquare,
+  Menu,
+  ChevronLeft,
 } from "lucide-react";
 
 interface NavChild {
@@ -30,14 +47,28 @@ interface SidebarProps {
   onToggle: () => void;
 }
 
-function isChildOf(sectionId: string, pageId: string, role: string): boolean {
+function isChildOf(sectionId: string, pageId: string, _role: string): boolean {
   if (sectionId === "owner_dashboard") return pageId === "owner_dashboard";
   if (sectionId === "approvals") return pageId === "approvals";
-  if (sectionId === "data") return ["inventory","vehicles","suppliers","clients","employees","drivers"].includes(pageId);
-  if (sectionId === "transactions") return ["repairs","expense_requests","purchase_orders","supplier_invoices","invoices","travel_permits","travel_money","proof_of_delivery"].includes(pageId);
-  if (sectionId === "employee_transactions") return ["cash_advances","cash_advance_balance","mechanic_cash_advances","mechanic_cash_advance_balance","mechanic_salaries", ...(role === "owner" ? ["admin_cash_advances","admin_cash_advance_balance","admin_salaries"] : [])].includes(pageId);
-  if (sectionId === "reports") return ["reports","audit_logs"].includes(pageId);
-  if (sectionId === "others") return ["reminders","todos","admin"].includes(pageId);
+  if (sectionId === "data")
+    return ["inventory", "vehicles", "suppliers", "clients", "employees", "drivers"].includes(
+      pageId,
+    );
+  if (sectionId === "transactions")
+    return [
+      "repairs",
+      "expense_requests",
+      "purchase_orders",
+      "invoices",
+      "travel_permits",
+      "travel_money",
+      "proof_of_delivery",
+    ].includes(pageId);
+  if (sectionId === "employee_transactions")
+    return ["salaries", "cash_advances", "kasbon_balances"].includes(pageId);
+  if (sectionId === "reports") return ["reports", "audit_logs"].includes(pageId);
+  if (sectionId === "others")
+    return ["maintenance", "todos", "admin"].includes(pageId);
   return false;
 }
 
@@ -85,7 +116,7 @@ function buildSections(role: string): NavSection[] {
         { id: "repairs", label: "Perbaikan & Servis", icon: Wrench },
         { id: "expense_requests", label: "Pengajuan Biaya", icon: DollarSign },
         { id: "purchase_orders", label: "Purchase Order", icon: ShoppingCart },
-        { id: "supplier_invoices", label: "Invoice Supplier", icon: FileText },
+
         { id: "invoices", label: "Invoice", icon: FileText },
         { id: "travel_permits", label: "Surat Izin Jalan", icon: FileText },
         { id: "travel_money", label: "Uang Jalan", icon: DollarSign },
@@ -97,18 +128,9 @@ function buildSections(role: string): NavSection[] {
       label: "Transaksi Karyawan",
       icon: Users,
       children: [
-        { id: "cash_advances", label: "Kasbon Driver", icon: DollarSign },
-        { id: "cash_advance_balance", label: "Saldo Kasbon Driver", icon: DollarSign },
-        { id: "mechanic_cash_advances", label: "Kasbon Mekanik", icon: DollarSign },
-        { id: "mechanic_cash_advance_balance", label: "Saldo Kasbon Mekanik", icon: DollarSign },
-        { id: "mechanic_salaries", label: "Gajih Mekanik", icon: DollarSign },
-        ...(role === "owner"
-          ? [
-              { id: "admin_cash_advances", label: "Kasbon Admin", icon: DollarSign } as NavChild,
-              { id: "admin_cash_advance_balance", label: "Saldo Kasbon Admin", icon: DollarSign } as NavChild,
-              { id: "admin_salaries", label: "Gajih Admin", icon: DollarSign } as NavChild,
-            ]
-          : []),
+        { id: "salaries", label: "Gaji Karyawan", icon: DollarSign },
+        { id: "cash_advances", label: "Kasbon", icon: DollarSign },
+        { id: "kasbon_balances", label: "Saldo Kasbon", icon: DollarSign },
       ],
     },
     {
@@ -125,7 +147,7 @@ function buildSections(role: string): NavSection[] {
       label: "Lainnya",
       icon: MoreHorizontal,
       children: [
-        { id: "reminders", label: "Pengingat", icon: Bell },
+        { id: "maintenance", label: "Maintenance DB", icon: Database },
         { id: "todos", label: "To-Do List", icon: ListTodo },
         { id: "admin", label: "Pengaturan", icon: Settings },
       ],
@@ -134,7 +156,13 @@ function buildSections(role: string): NavSection[] {
   return result;
 }
 
-export default function Sidebar({ active, onNavigate, onLogout, collapsed, onToggle }: SidebarProps) {
+export default function Sidebar({
+  active,
+  onNavigate,
+  onLogout,
+  collapsed,
+  onToggle,
+}: SidebarProps) {
   const { admin } = useAuth();
   const role = admin?.role || "admin";
 
@@ -176,27 +204,33 @@ export default function Sidebar({ active, onNavigate, onLogout, collapsed, onTog
   };
 
   return (
-    <div className={`sidebar ${collapsed ? "collapsed" : ""}`} style={{ width: collapsed ? "var(--sidebar-collapsed-width)" : "var(--sidebar-width)" }}>
+    <div
+      className={`sidebar ${collapsed ? "collapsed" : ""}`}
+      style={{ width: collapsed ? "var(--sidebar-collapsed-width)" : "var(--sidebar-width)" }}
+    >
       <div className="sidebar-header">
         <div className="sidebar-brand">
           <img src={logoSrc} alt="JPP" className="sidebar-logo" />
           {!collapsed && (
             <div className="sidebar-brand-text">
-              <h1>JPP</h1>
-              <p>Manager</p>
+              <h1>E-Manager</h1>
             </div>
           )}
         </div>
         {!collapsed && (
-           <button className="btn btn-ghost btn-sm" onClick={onToggle} style={{ marginLeft: "auto", color: "white" }}>
+          <button
+            className="btn btn-ghost btn-sm"
+            onClick={onToggle}
+            style={{ marginLeft: "auto", color: "white" }}
+          >
             <ChevronLeft size={20} />
           </button>
         )}
       </div>
-      
+
       {collapsed && (
         <div style={{ display: "flex", justifyContent: "center", padding: "12px 0" }}>
-           <button className="btn btn-ghost btn-sm" onClick={onToggle} style={{ color: "white" }}>
+          <button className="btn btn-ghost btn-sm" onClick={onToggle} style={{ color: "white" }}>
             <Menu size={20} />
           </button>
         </div>
@@ -213,7 +247,9 @@ export default function Sidebar({ active, onNavigate, onLogout, collapsed, onTog
                 onClick={() => onNavigate(section.id)}
                 title={collapsed ? section.label : ""}
               >
-                <span className="nav-icon"><Icon size={20} /></span>
+                <span className="nav-icon">
+                  <Icon size={20} />
+                </span>
                 {!collapsed && <span>{section.label}</span>}
               </div>
             );
@@ -226,7 +262,9 @@ export default function Sidebar({ active, onNavigate, onLogout, collapsed, onTog
                 onClick={() => onNavigate("approvals")}
                 title={collapsed ? "Persetujuan" : ""}
               >
-                <span className="nav-icon"><CheckSquare size={20} /></span>
+                <span className="nav-icon">
+                  <CheckSquare size={20} />
+                </span>
                 {!collapsed && <span>Persetujuan</span>}
               </div>
             );
@@ -240,7 +278,9 @@ export default function Sidebar({ active, onNavigate, onLogout, collapsed, onTog
                 onClick={() => toggle(section.id)}
                 title={collapsed ? section.label : ""}
               >
-                <span className="nav-icon"><Icon size={20} /></span>
+                <span className="nav-icon">
+                  <Icon size={20} />
+                </span>
                 {!collapsed && (
                   <>
                     <span className="nav-section-label-text">{section.label}</span>
@@ -258,7 +298,9 @@ export default function Sidebar({ active, onNavigate, onLogout, collapsed, onTog
                         className={`nav-item nav-sub-item ${active === child.id ? "active" : ""}`}
                         onClick={() => onNavigate(child.id)}
                       >
-                        <span className="nav-icon"><ChildIcon size={18} /></span>
+                        <span className="nav-icon">
+                          <ChildIcon size={18} />
+                        </span>
                         <span>{child.label}</span>
                       </div>
                     );
@@ -274,11 +316,15 @@ export default function Sidebar({ active, onNavigate, onLogout, collapsed, onTog
           <div className="sidebar-user">
             <span>Signed in as</span>
             <strong>{admin?.username}</strong>
-            <span style={{ fontSize: 10, textTransform: "uppercase", letterSpacing: 1 }}>{role}</span>
+            <span style={{ fontSize: 10, textTransform: "uppercase", letterSpacing: 1 }}>
+              {role}
+            </span>
           </div>
         )}
         <div className="nav-item" onClick={onLogout} title={collapsed ? "Logout" : ""}>
-          <span className="nav-icon"><LogOut size={20} /></span>
+          <span className="nav-icon">
+            <LogOut size={20} />
+          </span>
           {!collapsed && <span>Logout</span>}
         </div>
       </div>

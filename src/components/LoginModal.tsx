@@ -38,8 +38,13 @@ export default function LoginModal({ open, onLogin }: LoginModalProps) {
   return (
     <div className="login-overlay">
       <div className="login-card">
-        <img src={logoSrc} alt="JPP" className="login-logo" style={{ objectFit: "contain", padding: 8 }} />
-        <h2>JPP Manager</h2>
+        <img
+          src={logoSrc}
+          alt="JPP"
+          className="login-logo"
+          style={{ objectFit: "contain", padding: 8 }}
+        />
+        <h2>E-Manager</h2>
         <p className="login-subtitle">Masuk untuk melanjutkan</p>
         <div className="login-form">
           <div className="form-group">
@@ -47,7 +52,9 @@ export default function LoginModal({ open, onLogin }: LoginModalProps) {
             <input
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter" && !loading) handleLogin().catch(console.error); }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !loading) handleLogin().catch(console.error);
+              }}
               autoFocus
             />
           </div>
@@ -57,7 +64,9 @@ export default function LoginModal({ open, onLogin }: LoginModalProps) {
               type="password"
               value={pin}
               onChange={(e) => setPin(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter" && !loading) handleLogin().catch(console.error); }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !loading) handleLogin().catch(console.error);
+              }}
               placeholder="******"
             />
           </div>

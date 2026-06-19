@@ -1,9 +1,9 @@
+use bcrypt::{hash, DEFAULT_COST};
+use chrono::Local;
 use rusqlite::{params, Connection};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use bcrypt::{hash, DEFAULT_COST};
-use chrono::Local;
 
 pub struct DbState(pub Mutex<Connection>);
 pub struct DataDirState(pub PathBuf);
@@ -20,7 +20,7 @@ pub fn perform_auto_backup(data_dir: &Path) -> Result<(), String> {
     }
 
     let timestamp = Local::now().format("%Y-%m-%d_%H%M%S").to_string();
-    let backup_path = backup_dir.join(format!("backup_{}.db", timestamp));
+    let backup_path = backup_dir.join(format!("backup_{timestamp}.db"));
 
     fs::copy(&db_path, &backup_path).map_err(|e| e.to_string())?;
 
@@ -29,15 +29,19 @@ pub fn perform_auto_backup(data_dir: &Path) -> Result<(), String> {
         .map_err(|e| e.to_string())?
         .filter_map(|entry| {
             let e = entry.ok()?;
-            if e.path().extension().map(|ext| ext == "db").unwrap_or(false) { Some(e) } else { None }
+            if e.path().extension().is_some_and(|ext| ext == "db") {
+                Some(e)
+            } else {
+                None
+            }
         })
         .collect();
 
     backups.sort_by_key(|a| a.metadata().and_then(|m| m.modified()).ok());
 
     if backups.len() > 10 {
-        for i in 0..(backups.len() - 10) {
-            let _ = fs::remove_file(backups[i].path());
+        for backup in backups.iter().take(backups.len() - 10) {
+            let _ = fs::remove_file(backup.path());
         }
     }
 
@@ -45,9 +49,14 @@ pub fn perform_auto_backup(data_dir: &Path) -> Result<(), String> {
 }
 
 pub fn init_db(conn: &Connection) {
-    conn.execute_batch("PRAGMA foreign_keys = ON").expect("Failed to enable foreign keys");
+    conn.execute_batch("PRAGMA foreign_keys = ON")
+        .expect("Failed to enable foreign keys");
     conn.execute_batch("PRAGMA journal_mode = WAL").ok();
     conn.execute_batch("PRAGMA busy_timeout = 5000").ok();
+    // Improve durability/performance tradeoff for a local desktop app
+    conn.execute_batch("PRAGMA synchronous = NORMAL").ok();
+    // Reduce checkpoint frequency for WAL (tuned for local usage)
+    conn.execute_batch("PRAGMA wal_autocheckpoint = 1000").ok();
 
     conn.execute_batch(
         "
@@ -196,6 +205,8 @@ pub fn init_db(conn: &Connection) {
             created_at TEXT DEFAULT (datetime('now')),
             FOREIGN KEY (admin_id) REFERENCES admins(id) ON DELETE SET NULL
         );
+    
+    
         CREATE TABLE IF NOT EXISTS purchase_orders (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             supplier_id INTEGER NOT NULL,
@@ -338,6 +349,20 @@ pub fn init_db(conn: &Connection) {
     )
     .expect("Failed to initialize database");
 
+    // Create useful indexes to speed up common queries on moderate datasets
+    conn.execute_batch(
+        "
+        CREATE INDEX IF NOT EXISTS idx_audit_admin ON audit_logs(admin_id);
+        CREATE INDEX IF NOT EXISTS idx_audit_created_at ON audit_logs(created_at);
+        CREATE INDEX IF NOT EXISTS idx_spareparts_name ON spare_parts(name);
+        CREATE INDEX IF NOT EXISTS idx_vehicles_plate ON vehicles(plate);
+        CREATE INDEX IF NOT EXISTS idx_stock_part ON stock_transactions(part_id);
+        CREATE INDEX IF NOT EXISTS idx_invoices_status ON invoices(status);
+        CREATE INDEX IF NOT EXISTS idx_admins_username ON admins(username);
+        ",
+    )
+    .ok();
+
     // Migration: Fix Repairs mechanic_id Foreign Key to point to employees table
     conn.execute_batch(
         "PRAGMA foreign_keys = OFF;
@@ -363,47 +388,104 @@ pub fn init_db(conn: &Connection) {
          ALTER TABLE repairs_new RENAME TO repairs;
          PRAGMA foreign_keys = ON;"
     ).ok();
-    conn.execute_batch("ALTER TABLE spare_parts ADD COLUMN category TEXT DEFAULT 'sparepart'").ok();
-    conn.execute_batch("ALTER TABLE stock_transactions ADD COLUMN supplier_id INTEGER REFERENCES suppliers(id)").ok();
-    conn.execute_batch("ALTER TABLE vehicles ADD COLUMN stnk_expiry TEXT").ok();
-    conn.execute_batch("ALTER TABLE vehicles ADD COLUMN kir_expiry TEXT").ok();
-    conn.execute_batch("ALTER TABLE cash_advances ADD COLUMN approval_date TEXT").ok();
-    conn.execute_batch("ALTER TABLE purchase_orders ADD COLUMN approval_status TEXT DEFAULT 'pending'").ok();
-    conn.execute_batch("ALTER TABLE purchase_orders ADD COLUMN approved_by INTEGER REFERENCES admins(id)").ok();
-    conn.execute_batch("ALTER TABLE purchase_orders ADD COLUMN approval_date TEXT").ok();
-    conn.execute_batch("ALTER TABLE expense_requests ADD COLUMN requester_name TEXT").ok();
-    conn.execute_batch("ALTER TABLE vehicles ADD COLUMN stnk_path TEXT").ok();
-    conn.execute_batch("ALTER TABLE vehicles ADD COLUMN kir_path TEXT").ok();
-    conn.execute_batch("ALTER TABLE invoices ADD COLUMN attached_delivery_orders INTEGER DEFAULT 0").ok();
-    conn.execute_batch("ALTER TABLE cash_advance_repayments ADD COLUMN source TEXT DEFAULT 'manual'").ok();
+    conn.execute_batch("ALTER TABLE spare_parts ADD COLUMN category TEXT DEFAULT 'sparepart'")
+        .ok();
+    conn.execute_batch(
+        "ALTER TABLE stock_transactions ADD COLUMN supplier_id INTEGER REFERENCES suppliers(id)",
+    )
+    .ok();
+    conn.execute_batch("ALTER TABLE vehicles ADD COLUMN stnk_expiry TEXT")
+        .ok();
+    conn.execute_batch("ALTER TABLE vehicles ADD COLUMN kir_expiry TEXT")
+        .ok();
+    conn.execute_batch("ALTER TABLE cash_advances ADD COLUMN approval_date TEXT")
+        .ok();
+    conn.execute_batch(
+        "ALTER TABLE purchase_orders ADD COLUMN approval_status TEXT DEFAULT 'pending'",
+    )
+    .ok();
+    conn.execute_batch(
+        "ALTER TABLE purchase_orders ADD COLUMN approved_by INTEGER REFERENCES admins(id)",
+    )
+    .ok();
+    conn.execute_batch("ALTER TABLE purchase_orders ADD COLUMN approval_date TEXT")
+        .ok();
+    conn.execute_batch("ALTER TABLE expense_requests ADD COLUMN requester_name TEXT")
+        .ok();
+    conn.execute_batch("ALTER TABLE vehicles ADD COLUMN stnk_path TEXT")
+        .ok();
+    conn.execute_batch("ALTER TABLE vehicles ADD COLUMN kir_path TEXT")
+        .ok();
+    conn.execute_batch("ALTER TABLE drivers ADD COLUMN ktp_path TEXT")
+        .ok();
+    conn.execute_batch("ALTER TABLE drivers ADD COLUMN sim_path TEXT")
+        .ok();
+    conn.execute_batch(
+        "ALTER TABLE invoices ADD COLUMN attached_delivery_orders INTEGER DEFAULT 0",
+    )
+    .ok();
+    conn.execute_batch(
+        "ALTER TABLE cash_advance_repayments ADD COLUMN source TEXT DEFAULT 'manual'",
+    )
+    .ok();
     conn.execute_batch("ALTER TABLE cash_advance_repayments ADD COLUMN travel_money_id INTEGER REFERENCES travel_money(id)").ok();
-    conn.execute_batch("ALTER TABLE travel_money ADD COLUMN cash_advance_id INTEGER REFERENCES cash_advances(id)").ok();
-    conn.execute_batch("ALTER TABLE travel_money ADD COLUMN kasbon_deduction REAL DEFAULT 0").ok();
+    conn.execute_batch(
+        "ALTER TABLE travel_money ADD COLUMN cash_advance_id INTEGER REFERENCES cash_advances(id)",
+    )
+    .ok();
+    conn.execute_batch("ALTER TABLE travel_money ADD COLUMN kasbon_deduction REAL DEFAULT 0")
+        .ok();
     // Archive migration columns
-    conn.execute_batch("ALTER TABLE invoices ADD COLUMN archived INTEGER DEFAULT 0").ok();
-    conn.execute_batch("ALTER TABLE invoices ADD COLUMN archived_at TEXT").ok();
-    conn.execute_batch("ALTER TABLE supplier_invoice_attachments ADD COLUMN archived INTEGER DEFAULT 0").ok();
-    conn.execute_batch("ALTER TABLE supplier_invoice_attachments ADD COLUMN archived_at TEXT").ok();
-    conn.execute_batch("ALTER TABLE expense_requests ADD COLUMN archived INTEGER DEFAULT 0").ok();
-    conn.execute_batch("ALTER TABLE expense_requests ADD COLUMN archived_at TEXT").ok();
-    conn.execute_batch("ALTER TABLE travel_money ADD COLUMN archived INTEGER DEFAULT 0").ok();
-    conn.execute_batch("ALTER TABLE travel_money ADD COLUMN archived_at TEXT").ok();
-    conn.execute_batch("ALTER TABLE cash_advances ADD COLUMN archived INTEGER DEFAULT 0").ok();
-    conn.execute_batch("ALTER TABLE cash_advances ADD COLUMN archived_at TEXT").ok();
-    conn.execute_batch("ALTER TABLE admin_cash_advances ADD COLUMN archived INTEGER DEFAULT 0").ok();
-    conn.execute_batch("ALTER TABLE admin_cash_advances ADD COLUMN archived_at TEXT").ok();
-    conn.execute_batch("ALTER TABLE mechanic_cash_advances ADD COLUMN archived INTEGER DEFAULT 0").ok();
-    conn.execute_batch("ALTER TABLE mechanic_cash_advances ADD COLUMN archived_at TEXT").ok();
-    conn.execute_batch("ALTER TABLE admin_salaries ADD COLUMN archived INTEGER DEFAULT 0").ok();
-    conn.execute_batch("ALTER TABLE admin_salaries ADD COLUMN archived_at TEXT").ok();
-    conn.execute_batch("ALTER TABLE mechanic_salaries ADD COLUMN archived INTEGER DEFAULT 0").ok();
-    conn.execute_batch("ALTER TABLE mechanic_salaries ADD COLUMN archived_at TEXT").ok();
-    conn.execute_batch("ALTER TABLE repairs ADD COLUMN archived INTEGER DEFAULT 0").ok();
-    conn.execute_batch("ALTER TABLE repairs ADD COLUMN archived_at TEXT").ok();
-    conn.execute_batch("ALTER TABLE purchase_orders ADD COLUMN archived INTEGER DEFAULT 0").ok();
-    conn.execute_batch("ALTER TABLE purchase_orders ADD COLUMN archived_at TEXT").ok();
-    conn.execute_batch("ALTER TABLE travel_permits ADD COLUMN archived INTEGER DEFAULT 0").ok();
-    conn.execute_batch("ALTER TABLE travel_permits ADD COLUMN archived_at TEXT").ok();
+    conn.execute_batch("ALTER TABLE invoices ADD COLUMN archived INTEGER DEFAULT 0")
+        .ok();
+    conn.execute_batch("ALTER TABLE invoices ADD COLUMN archived_at TEXT")
+        .ok();
+    conn.execute_batch(
+        "ALTER TABLE supplier_invoice_attachments ADD COLUMN archived INTEGER DEFAULT 0",
+    )
+    .ok();
+    conn.execute_batch("ALTER TABLE supplier_invoice_attachments ADD COLUMN archived_at TEXT")
+        .ok();
+    conn.execute_batch("ALTER TABLE expense_requests ADD COLUMN archived INTEGER DEFAULT 0")
+        .ok();
+    conn.execute_batch("ALTER TABLE expense_requests ADD COLUMN archived_at TEXT")
+        .ok();
+    conn.execute_batch("ALTER TABLE travel_money ADD COLUMN archived INTEGER DEFAULT 0")
+        .ok();
+    conn.execute_batch("ALTER TABLE travel_money ADD COLUMN archived_at TEXT")
+        .ok();
+    conn.execute_batch("ALTER TABLE cash_advances ADD COLUMN archived INTEGER DEFAULT 0")
+        .ok();
+    conn.execute_batch("ALTER TABLE cash_advances ADD COLUMN archived_at TEXT")
+        .ok();
+    conn.execute_batch("ALTER TABLE admin_cash_advances ADD COLUMN archived INTEGER DEFAULT 0")
+        .ok();
+    conn.execute_batch("ALTER TABLE admin_cash_advances ADD COLUMN archived_at TEXT")
+        .ok();
+    conn.execute_batch("ALTER TABLE mechanic_cash_advances ADD COLUMN archived INTEGER DEFAULT 0")
+        .ok();
+    conn.execute_batch("ALTER TABLE mechanic_cash_advances ADD COLUMN archived_at TEXT")
+        .ok();
+    conn.execute_batch("ALTER TABLE admin_salaries ADD COLUMN archived INTEGER DEFAULT 0")
+        .ok();
+    conn.execute_batch("ALTER TABLE admin_salaries ADD COLUMN archived_at TEXT")
+        .ok();
+    conn.execute_batch("ALTER TABLE mechanic_salaries ADD COLUMN archived INTEGER DEFAULT 0")
+        .ok();
+    conn.execute_batch("ALTER TABLE mechanic_salaries ADD COLUMN archived_at TEXT")
+        .ok();
+    conn.execute_batch("ALTER TABLE repairs ADD COLUMN archived INTEGER DEFAULT 0")
+        .ok();
+    conn.execute_batch("ALTER TABLE repairs ADD COLUMN archived_at TEXT")
+        .ok();
+    conn.execute_batch("ALTER TABLE purchase_orders ADD COLUMN archived INTEGER DEFAULT 0")
+        .ok();
+    conn.execute_batch("ALTER TABLE purchase_orders ADD COLUMN archived_at TEXT")
+        .ok();
+    conn.execute_batch("ALTER TABLE travel_permits ADD COLUMN archived INTEGER DEFAULT 0")
+        .ok();
+    conn.execute_batch("ALTER TABLE travel_permits ADD COLUMN archived_at TEXT")
+        .ok();
 
     conn.execute_batch(
         "
@@ -433,104 +515,77 @@ pub fn init_db(conn: &Connection) {
             FOREIGN KEY (pod_id) REFERENCES proof_of_deliveries(id) ON DELETE CASCADE,
             FOREIGN KEY (uploaded_by) REFERENCES admins(id) ON DELETE SET NULL
         );
-        "
-    ).expect("Failed to create POD tables");
+        ",
+    )
+    .expect("Failed to create POD tables");
 
     // Migration: add archive columns for existing databases
-    conn.execute_batch("ALTER TABLE proof_of_deliveries ADD COLUMN archived INTEGER DEFAULT 0").ok();
-    conn.execute_batch("ALTER TABLE proof_of_deliveries ADD COLUMN archived_at TEXT").ok();
+    conn.execute_batch("ALTER TABLE proof_of_deliveries ADD COLUMN archived INTEGER DEFAULT 0")
+        .ok();
+    conn.execute_batch("ALTER TABLE proof_of_deliveries ADD COLUMN archived_at TEXT")
+        .ok();
 
-    // Employees unified table (mechanic + admin)
-    conn.execute_batch(
-        "CREATE TABLE IF NOT EXISTS employees (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT NOT NULL,
-            phone TEXT,
-            employee_type TEXT NOT NULL DEFAULT 'mechanic',
-            specialization TEXT,
-            hire_date TEXT,
-            salary REAL DEFAULT 0,
-            username TEXT,
-            created_at TEXT DEFAULT (datetime('now'))
-        );
-        INSERT INTO employees (name, phone, employee_type, specialization, hire_date, salary)
-        SELECT name, phone, 'mechanic', specialization, hire_date, salary FROM mechanics
-        WHERE NOT EXISTS (SELECT 1 FROM employees WHERE employee_type='mechanic');
-        INSERT INTO employees (name, phone, employee_type, username)
-        SELECT username, NULL, 'admin', username FROM admins
-        WHERE NOT EXISTS (SELECT 1 FROM employees WHERE employee_type='admin');"
-    ).ok();
+    // Consolidate Drivers into Employees
+    conn.execute_batch("
+        PRAGMA foreign_keys = OFF;
+        -- 1. Add driver columns to employees
+        ALTER TABLE employees ADD COLUMN license_number TEXT;
+        ALTER TABLE employees ADD COLUMN vehicle_id INTEGER REFERENCES vehicles(id);
+        ALTER TABLE employees ADD COLUMN ktp_path TEXT;
+        ALTER TABLE employees ADD COLUMN sim_path TEXT;
 
-    // Ensure admin_cash_advances and admin_cash_advance_repayments exist (for fresh DB)
-    conn.execute_batch(
-        "CREATE TABLE IF NOT EXISTS admin_cash_advances (
+        -- 2. Migrate drivers to employees (avoid duplicates if re-run)
+        INSERT INTO employees (name, phone, employee_type, license_number, vehicle_id, ktp_path, sim_path, created_at)
+        SELECT name, phone, 'driver', license_number, vehicle_id, ktp_path, sim_path, created_at FROM drivers
+        WHERE NOT EXISTS (SELECT 1 FROM employees e WHERE e.name = drivers.name AND e.employee_type = 'driver');
+
+        -- 3. Create unified cash_advances table
+        CREATE TABLE IF NOT EXISTS cash_advances_new (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            admin_id INTEGER,
-            employee_id INTEGER REFERENCES employees(id),
-            amount REAL DEFAULT 0,
-            paid_amount REAL DEFAULT 0,
+            employee_id INTEGER NOT NULL REFERENCES employees(id),
+            amount REAL NOT NULL,
+            disbursed_amount REAL DEFAULT 0,
             request_date TEXT DEFAULT (datetime('now')),
             approval_status TEXT DEFAULT 'pending',
-            approved_by INTEGER,
+            approved_by INTEGER REFERENCES admins(id),
             approval_date TEXT,
             notes TEXT,
-            created_at TEXT DEFAULT (datetime('now'))
-        )"
-    ).ok();
-    conn.execute_batch(
-        "CREATE TABLE IF NOT EXISTS admin_cash_advance_repayments (
+            created_at TEXT DEFAULT (datetime('now')),
+            archived INTEGER DEFAULT 0,
+            archived_at TEXT
+        );
+
+        -- Migrate old driver cash advances
+        INSERT INTO cash_advances_new (employee_id, amount, disbursed_amount, request_date, approval_status, approved_by, approval_date, notes, created_at, archived, archived_at)
+        SELECT e.id, ca.amount, ca.disbursed_amount, ca.request_date, ca.approval_status, ca.approved_by, ca.approval_date, ca.notes, ca.created_at, ca.archived, ca.archived_at
+        FROM cash_advances ca JOIN drivers d ON ca.driver_id = d.id JOIN employees e ON e.name = d.name AND e.employee_type = 'driver'
+        WHERE NOT EXISTS (SELECT 1 FROM cash_advances_new WHERE created_at = ca.created_at AND employee_id = e.id);
+
+        -- Migrate admin cash advances
+        INSERT INTO cash_advances_new (employee_id, amount, disbursed_amount, request_date, approval_status, approved_by, approval_date, notes, created_at, archived, archived_at)
+        SELECT employee_id, amount, disbursed_amount, request_date, approval_status, approved_by, approval_date, notes, created_at, archived, archived_at FROM admin_cash_advances
+        WHERE NOT EXISTS (SELECT 1 FROM cash_advances_new WHERE created_at = admin_cash_advances.created_at AND employee_id = admin_cash_advances.employee_id);
+
+        -- Migrate mechanic cash advances
+        INSERT INTO cash_advances_new (employee_id, amount, disbursed_amount, request_date, approval_status, approved_by, approval_date, notes, created_at, archived, archived_at)
+        SELECT employee_id, amount, disbursed_amount, request_date, approval_status, approved_by, approval_date, notes, created_at, archived, archived_at FROM mechanic_cash_advances
+        WHERE NOT EXISTS (SELECT 1 FROM cash_advances_new WHERE created_at = mechanic_cash_advances.created_at AND employee_id = mechanic_cash_advances.employee_id);
+
+        -- 4. Create unified cash_advance_repayments table
+        CREATE TABLE IF NOT EXISTS cash_advance_repayments_new (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            admin_cash_advance_id INTEGER NOT NULL REFERENCES admin_cash_advances(id),
+            cash_advance_id INTEGER NOT NULL REFERENCES cash_advances_new(id),
             amount REAL NOT NULL,
             date TEXT DEFAULT (datetime('now')),
             notes TEXT,
             source TEXT DEFAULT 'manual',
+            travel_money_id INTEGER,
             salary_id INTEGER,
             created_at TEXT DEFAULT (datetime('now'))
-        )"
-    ).ok();
-    // Migrate existing tables: add columns if they don't exist yet
-    conn.execute_batch("ALTER TABLE admin_cash_advance_repayments ADD COLUMN source TEXT DEFAULT 'manual'").ok();
-    conn.execute_batch("ALTER TABLE admin_cash_advance_repayments ADD COLUMN salary_id INTEGER").ok();
-    conn.execute_batch("ALTER TABLE admin_cash_advances ADD COLUMN employee_id INTEGER REFERENCES employees(id)").ok();
-    conn.execute_batch("ALTER TABLE mechanic_cash_advances ADD COLUMN disbursed_amount REAL DEFAULT 0").ok();
-    conn.execute_batch("ALTER TABLE admin_cash_advances ADD COLUMN disbursed_amount REAL DEFAULT 0").ok();
-    conn.execute_batch("ALTER TABLE cash_advances ADD COLUMN disbursed_amount REAL DEFAULT 0").ok();
-    // Sync disbursed_amount for existing rows where it's still 0 but status is paid/settled
-    conn.execute_batch("UPDATE mechanic_cash_advances SET disbursed_amount = amount WHERE disbursed_amount = 0 AND approval_status IN ('paid','settled')").ok();
-    conn.execute_batch("UPDATE admin_cash_advances SET disbursed_amount = amount WHERE disbursed_amount = 0 AND approval_status IN ('paid','settled')").ok();
-    conn.execute_batch("UPDATE cash_advances SET disbursed_amount = amount WHERE disbursed_amount = 0 AND approval_status IN ('paid','settled')").ok();
-    // Sync employee_id from admins for existing rows
-    conn.execute_batch(
-        "UPDATE admin_cash_advances SET employee_id = (SELECT e.id FROM employees e JOIN admins a ON e.username = a.username WHERE a.id = admin_cash_advances.admin_id)
-         WHERE employee_id IS NULL AND admin_id IS NOT NULL"
-    ).ok();
+        );
 
-    // New tables (always created, independent of admin migration)
-    conn.execute_batch(
-        "CREATE TABLE IF NOT EXISTS mechanic_cash_advances (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            employee_id INTEGER NOT NULL REFERENCES employees(id),
-            amount REAL DEFAULT 0,
-            paid_amount REAL DEFAULT 0,
-            request_date TEXT DEFAULT (datetime('now')),
-            approval_status TEXT DEFAULT 'pending',
-            approved_by INTEGER,
-            approval_date TEXT,
-            notes TEXT,
-            created_at TEXT DEFAULT (datetime('now'))
-        );
-        CREATE TABLE IF NOT EXISTS mechanic_cash_advance_repayments (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            mechanic_cash_advance_id INTEGER NOT NULL REFERENCES mechanic_cash_advances(id),
-            amount REAL NOT NULL,
-            date TEXT DEFAULT (datetime('now')),
-            notes TEXT,
-            source TEXT DEFAULT 'manual',
-            salary_id INTEGER REFERENCES mechanic_salaries(id),
-            created_at TEXT DEFAULT (datetime('now'))
-        );
-        CREATE TABLE IF NOT EXISTS admin_salaries (
+        -- 5. Create unified salaries table
+        CREATE TABLE IF NOT EXISTS salaries (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             employee_id INTEGER NOT NULL REFERENCES employees(id),
             amount REAL NOT NULL,
@@ -539,20 +594,36 @@ pub fn init_db(conn: &Connection) {
             status TEXT DEFAULT 'pending',
             payment_date TEXT,
             notes TEXT,
-            created_at TEXT DEFAULT (datetime('now'))
+            created_at TEXT DEFAULT (datetime('now')),
+            archived INTEGER DEFAULT 0,
+            archived_at TEXT
         );
-        CREATE TABLE IF NOT EXISTS mechanic_salaries (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            employee_id INTEGER NOT NULL REFERENCES employees(id),
-            amount REAL NOT NULL,
-            paid_amount REAL DEFAULT 0,
-            period TEXT,
-            status TEXT DEFAULT 'pending',
-            payment_date TEXT,
-            notes TEXT,
-            created_at TEXT DEFAULT (datetime('now'))
-        );"
-    ).ok();
+
+        -- Migrate admin salaries
+        INSERT INTO salaries (employee_id, amount, paid_amount, period, status, payment_date, notes, created_at, archived, archived_at)
+        SELECT employee_id, amount, paid_amount, period, status, payment_date, notes, created_at, archived, archived_at FROM admin_salaries;
+
+        -- Migrate mechanic salaries
+        INSERT INTO salaries (employee_id, amount, paid_amount, period, status, payment_date, notes, created_at, archived, archived_at)
+        SELECT employee_id, amount, paid_amount, period, status, payment_date, notes, created_at, archived, archived_at FROM mechanic_salaries;
+
+        -- 7. Swap tables
+        DROP TABLE cash_advances;
+        ALTER TABLE cash_advances_new RENAME TO cash_advances;
+        DROP TABLE cash_advance_repayments;
+        ALTER TABLE cash_advance_repayments_new RENAME TO cash_advance_repayments;
+
+        -- 8. Clean up old tables
+        DROP TABLE admin_cash_advances;
+        DROP TABLE admin_cash_advance_repayments;
+        DROP TABLE mechanic_cash_advances;
+        DROP TABLE mechanic_cash_advance_repayments;
+        DROP TABLE admin_salaries;
+        DROP TABLE mechanic_salaries;
+        DROP TABLE drivers;
+
+        PRAGMA foreign_keys = ON;
+    ").ok();
 
     // Seed default admin if none exist, or fix plaintext PINs from old versions
     let admin_count: i64 = conn
@@ -560,8 +631,7 @@ pub fn init_db(conn: &Connection) {
         .unwrap_or(0);
 
     if admin_count == 0 {
-        let default_pin = hash("123456".to_string(), DEFAULT_COST)
-            .expect("Failed to hash default admin PIN");
+        let default_pin = hash("123456", DEFAULT_COST).expect("Failed to hash default admin PIN");
         conn.execute(
             "INSERT INTO admins (username, pin, role) VALUES (?1, ?2, 'admin')",
             params!["admin", default_pin],
@@ -569,19 +639,22 @@ pub fn init_db(conn: &Connection) {
         .expect("Failed to seed default admin");
     } else {
         // Re-hash any plaintext PINs individually
-        let mut stmt = conn.prepare("SELECT id, pin FROM admins WHERE pin NOT LIKE '$2%'")
+        let mut stmt = conn
+            .prepare("SELECT id, pin FROM admins WHERE pin NOT LIKE '$2%'")
             .expect("Failed to prepare plaintext check");
-        let plaintext_admins: Vec<(i64, String)> = stmt.query_map([], |row| {
-            Ok((row.get(0)?, row.get(1)?))
-        }).expect("Failed to query plaintext admins")
-        .filter_map(|r| r.ok()).collect();
+        let plaintext_admins: Vec<(i64, String)> = stmt
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .expect("Failed to query plaintext admins")
+            .filter_map(std::result::Result::ok)
+            .collect();
         drop(stmt);
         for (aid, _plain_pin) in plaintext_admins {
-            let new_pin = hash("123456".to_string(), DEFAULT_COST)
-                .expect("Failed to hash PIN for migration");
-            conn.execute("UPDATE admins SET pin=?1 WHERE id=?2",
-                params![new_pin, aid])
-                .expect("Failed to update plaintext admin PIN");
+            let new_pin = hash("123456", DEFAULT_COST).expect("Failed to hash PIN for migration");
+            conn.execute(
+                "UPDATE admins SET pin=?1 WHERE id=?2",
+                params![new_pin, aid],
+            )
+            .expect("Failed to update plaintext admin PIN");
         }
     }
 
@@ -604,7 +677,7 @@ pub fn init_db(conn: &Connection) {
         CREATE INDEX IF NOT EXISTS idx_repairs_vehicle ON repairs(vehicle_id);
         CREATE INDEX IF NOT EXISTS idx_repairs_status ON repairs(status);
         CREATE INDEX IF NOT EXISTS idx_repairs_archived ON repairs(archived);
-        CREATE INDEX IF NOT EXISTS idx_cash_advances_driver ON cash_advances(driver_id);
+        CREATE INDEX IF NOT EXISTS idx_cash_advances_employee ON cash_advances(employee_id);
         CREATE INDEX IF NOT EXISTS idx_cash_advances_status ON cash_advances(approval_status);
         CREATE INDEX IF NOT EXISTS idx_cash_advances_archived ON cash_advances(archived);
         CREATE INDEX IF NOT EXISTS idx_po_status ON purchase_orders(status);
@@ -620,14 +693,6 @@ pub fn init_db(conn: &Connection) {
         CREATE INDEX IF NOT EXISTS idx_travel_money_archived ON travel_money(archived);
         CREATE INDEX IF NOT EXISTS idx_employees_type ON employees(employee_type);
         CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON audit_logs(created_at);
-        CREATE INDEX IF NOT EXISTS idx_admin_ca_status ON admin_cash_advances(approval_status);
-        CREATE INDEX IF NOT EXISTS idx_admin_ca_archived ON admin_cash_advances(archived);
-        CREATE INDEX IF NOT EXISTS idx_mechanic_ca_status ON mechanic_cash_advances(approval_status);
-        CREATE INDEX IF NOT EXISTS idx_mechanic_ca_archived ON mechanic_cash_advances(archived);
-        CREATE INDEX IF NOT EXISTS idx_admin_salaries_status ON admin_salaries(status);
-        CREATE INDEX IF NOT EXISTS idx_admin_salaries_archived ON admin_salaries(archived);
-        CREATE INDEX IF NOT EXISTS idx_mechanic_salaries_status ON mechanic_salaries(status);
-        CREATE INDEX IF NOT EXISTS idx_mechanic_salaries_archived ON mechanic_salaries(archived);
         CREATE INDEX IF NOT EXISTS idx_proof_of_deliveries_client ON proof_of_deliveries(client_id);
         CREATE INDEX IF NOT EXISTS idx_proof_of_deliveries_status ON proof_of_deliveries(status);
         CREATE INDEX IF NOT EXISTS idx_proof_of_deliveries_archived ON proof_of_deliveries(archived);
@@ -645,9 +710,68 @@ pub fn init_db(conn: &Connection) {
         CREATE INDEX IF NOT EXISTS idx_travel_money_installments_tm ON travel_money_installments(travel_money_id);
         CREATE INDEX IF NOT EXISTS idx_supplier_payments_invoice ON supplier_payments(invoice_id);
         CREATE INDEX IF NOT EXISTS idx_pod_photos_pod ON pod_photos(pod_id);
-        CREATE INDEX IF NOT EXISTS idx_drivers_vehicle ON drivers(vehicle_id);
         "
     ).ok();
+
+    // Migration v1: add item_name to purchase_order_items
+    let version: i64 = conn
+        .query_row("PRAGMA user_version", [], |r| r.get(0))
+        .unwrap_or(0);
+    if version < 1 {
+        conn.execute_batch(
+            "ALTER TABLE purchase_order_items ADD COLUMN item_name TEXT; PRAGMA user_version = 1;",
+        )
+        .ok();
+    }
+    if version < 3 {
+        let _ = conn.execute_batch("
+            -- Repairs
+            UPDATE repairs SET status = 'sedang_diperbaiki' WHERE status = 'in_progress';
+            UPDATE repairs SET status = 'selesai' WHERE status = 'completed';
+            UPDATE repairs SET status = 'dibatalkan' WHERE status = 'cancelled';
+            -- Cash Advances
+            UPDATE cash_advances SET approval_status = 'menunggu' WHERE approval_status = 'pending';
+            UPDATE cash_advances SET approval_status = 'disetujui' WHERE approval_status = 'approved';
+            UPDATE cash_advances SET approval_status = 'ditolak' WHERE approval_status = 'rejected';
+            UPDATE cash_advances SET approval_status = 'dibayar' WHERE approval_status = 'paid';
+            UPDATE cash_advances SET approval_status = 'sebagian' WHERE approval_status = 'partial';
+            UPDATE cash_advances SET approval_status = 'lunas' WHERE approval_status = 'settled';
+            -- Purchase Orders
+            UPDATE purchase_orders SET status = 'menunggu' WHERE status = 'pending';
+            UPDATE purchase_orders SET status = 'proses_beli' WHERE status = 'buying';
+            UPDATE purchase_orders SET status = 'selesai' WHERE status = 'completed';
+            UPDATE purchase_orders SET status = 'ditolak' WHERE status = 'rejected';
+            UPDATE purchase_orders SET approval_status = 'menunggu' WHERE approval_status = 'pending';
+            UPDATE purchase_orders SET approval_status = 'disetujui' WHERE approval_status = 'approved';
+            UPDATE purchase_orders SET approval_status = 'ditolak' WHERE approval_status = 'rejected';
+            -- Expense Requests
+            UPDATE expense_requests SET status = 'menunggu' WHERE status = 'pending';
+            UPDATE expense_requests SET status = 'disetujui' WHERE status = 'approved';
+            UPDATE expense_requests SET status = 'dibayar' WHERE status = 'paid';
+            UPDATE expense_requests SET status = 'ditolak' WHERE status = 'rejected';
+            UPDATE expense_requests SET status = 'sebagian' WHERE status = 'partial';
+            -- Travel Permits
+            UPDATE travel_permits SET status = 'menunggu' WHERE status = 'pending';
+            UPDATE travel_permits SET status = 'disetujui' WHERE status = 'approved';
+            UPDATE travel_permits SET status = 'ditolak' WHERE status = 'rejected';
+            -- Travel Money
+            UPDATE travel_money SET status = 'menunggu' WHERE status = 'pending';
+            UPDATE travel_money SET status = 'dibayar' WHERE status = 'paid';
+            UPDATE travel_money SET status = 'sebagian' WHERE status = 'partial';
+            UPDATE travel_money SET approval_status = 'menunggu' WHERE approval_status = 'pending';
+            UPDATE travel_money SET approval_status = 'disetujui' WHERE approval_status = 'approved';
+            UPDATE travel_money SET approval_status = 'ditolak' WHERE approval_status = 'rejected';
+            -- Salaries
+            UPDATE salaries SET status = 'menunggu' WHERE status = 'pending';
+            UPDATE salaries SET status = 'dibayar' WHERE status = 'paid';
+            UPDATE salaries SET status = 'sebagian' WHERE status = 'partial';
+            -- POD
+            UPDATE proof_of_deliveries SET status = 'di_driver' WHERE status = 'with_driver';
+            UPDATE proof_of_deliveries SET status = 'diterima' WHERE status = 'received';
+            -- Update user version
+            PRAGMA user_version = 3;
+        ");
+    }
 }
 
 pub fn get_company_name(conn: &Connection) -> String {
@@ -659,32 +783,50 @@ pub fn get_company_name(conn: &Connection) -> String {
     .unwrap_or_else(|_| "PT Jaya Pasifik Permana".to_string())
 }
 
-pub fn prepare_paginated<'a>(conn: &'a Connection, sql: &str, limit: Option<i64>, offset: Option<i64>) -> Result<rusqlite::Statement<'a>, String> {
+pub fn prepare_paginated<'a>(
+    conn: &'a Connection,
+    sql: &str,
+    limit: Option<i64>,
+    offset: Option<i64>,
+) -> Result<rusqlite::Statement<'a>, String> {
     let mut final_sql = sql.to_string();
     let l = limit.unwrap_or(100);
     let o = offset.unwrap_or(0);
-    final_sql.push_str(&format!(" LIMIT {} OFFSET {}", l, o));
+    final_sql.push_str(&format!(" LIMIT {l} OFFSET {o}"));
     conn.prepare(&final_sql).map_err(|e| e.to_string())
 }
 
-pub fn log_audit(conn: &Connection, admin_id: Option<i64>, action: &str, entity_type: &str, entity_id: Option<i64>, description: Option<&str>) {
+pub fn log_audit(
+    conn: &Connection,
+    admin_id: Option<i64>,
+    action: &str,
+    entity_type: &str,
+    entity_id: Option<i64>,
+    description: Option<&str>,
+) {
     if let Err(e) = conn.execute("INSERT INTO audit_logs (admin_id, action, entity_type, entity_id, description) VALUES (?1, ?2, ?3, ?4, ?5)",
         params![admin_id, action, entity_type, entity_id, description]) {
-        log::error!("Audit log insert failed: {}", e);
+        log::error!("Audit log insert failed: {e}");
     }
 }
 
 pub fn verify_admin_exists(conn: &Connection, admin_id: i64) -> Result<(), String> {
-    conn.query_row("SELECT 1 FROM admins WHERE id=?1", params![admin_id], |_| Ok(()))
-        .map_err(|_| "Sesi admin tidak valid".to_string())?;
+    conn.query_row(
+        "SELECT 1 FROM admins WHERE id=?1",
+        params![admin_id],
+        |_| Ok(()),
+    )
+    .map_err(|_| "Sesi admin tidak valid".to_string())?;
     Ok(())
 }
 
 pub fn validate_source_path(source_path: &str) -> Result<String, String> {
     let path = std::path::Path::new(source_path);
-    let canonical = path.canonicalize().map_err(|_| format!("File tidak ditemukan: {}", source_path))?;
+    let canonical = path
+        .canonicalize()
+        .map_err(|_| format!("File tidak ditemukan: {source_path}"))?;
     if !canonical.is_file() {
-        return Err(format!("Path bukan file: {}", source_path));
+        return Err(format!("Path bukan file: {source_path}"));
     }
     Ok(canonical.to_string_lossy().to_string())
 }
@@ -700,6 +842,57 @@ pub fn init_test_db() -> Connection {
 pub fn base64_encode(bytes: &[u8]) -> String {
     use base64::{engine::general_purpose, Engine as _};
     general_purpose::STANDARD.encode(bytes)
+}
+
+/// Archive audit logs older than `months` months into `audit_logs_archive` table.
+pub fn archive_audit_logs(conn: &Connection, months: i64) -> Result<i64, String> {
+    conn.execute_batch("BEGIN IMMEDIATE")
+        .map_err(|e| e.to_string())?;
+
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS audit_logs_archive (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            admin_id INTEGER,
+            action TEXT NOT NULL,
+            entity_type TEXT NOT NULL,
+            entity_id INTEGER,
+            description TEXT,
+            created_at TEXT,
+            FOREIGN KEY (admin_id) REFERENCES admins(id) ON DELETE SET NULL
+        );",
+    )
+    .map_err(|e| e.to_string())?;
+
+    let cutoff = (Local::now() - chrono::Duration::days(30 * months))
+        .format("%Y-%m-%d %H:%M:%S")
+        .to_string();
+
+    let moved = conn.execute(
+        "INSERT INTO audit_logs_archive (admin_id, action, entity_type, entity_id, description, created_at)
+         SELECT admin_id, action, entity_type, entity_id, description, created_at FROM audit_logs WHERE created_at < ?1",
+        params![cutoff],
+    ).map_err(|e| e.to_string())?;
+
+    conn.execute(
+        "DELETE FROM audit_logs WHERE created_at < ?1",
+        params![cutoff],
+    )
+    .map_err(|e| e.to_string())?;
+
+    conn.execute_batch("COMMIT").map_err(|e| e.to_string())?;
+    Ok(moved as i64)
+}
+
+/// Run VACUUM on the database. Use sparingly; VACUUM requires exclusive access.
+pub fn run_vacuum(conn: &Connection) -> Result<(), String> {
+    conn.execute_batch("VACUUM").map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Run ANALYZE to update `SQLite` statistics for query planner.
+pub fn run_analyze(conn: &Connection) -> Result<(), String> {
+    conn.execute_batch("ANALYZE").map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -728,7 +921,8 @@ mod tests {
     #[test]
     fn test_prepare_paginated_with_limit() {
         let conn = init_test_db();
-        let mut stmt = prepare_paginated(&conn, "SELECT 1 UNION ALL SELECT 2", Some(1), None).unwrap();
+        let mut stmt =
+            prepare_paginated(&conn, "SELECT 1 UNION ALL SELECT 2", Some(1), None).unwrap();
         let rows = stmt.query_map([], |_| Ok(())).expect("query_map failed");
         let count = rows.count();
         assert_eq!(count, 1);
@@ -738,7 +932,11 @@ mod tests {
     fn test_verify_admin_exists_success() {
         let conn = init_test_db();
         let hash = bcrypt::hash("123456", DEFAULT_COST).unwrap();
-        conn.execute("INSERT INTO admins (username, pin, role) VALUES ('test', ?1, 'admin')", params![hash]).unwrap();
+        conn.execute(
+            "INSERT INTO admins (username, pin, role) VALUES ('test', ?1, 'admin')",
+            params![hash],
+        )
+        .unwrap();
         let id = conn.last_insert_rowid();
         assert!(verify_admin_exists(&conn, id).is_ok());
     }
@@ -757,9 +955,26 @@ mod tests {
     #[test]
     fn test_log_audit() {
         let conn = init_test_db();
-        log_audit(&conn, Some(1), "test_action", "test_entity", Some(42), Some("Test description"));
-        let (action, entity_type, entity_id, description): (String, String, Option<i64>, Option<String>) =
-            conn.query_row("SELECT action, entity_type, entity_id, description FROM audit_logs WHERE id=1", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).unwrap();
+        log_audit(
+            &conn,
+            Some(1),
+            "test_action",
+            "test_entity",
+            Some(42),
+            Some("Test description"),
+        );
+        let (action, entity_type, entity_id, description): (
+            String,
+            String,
+            Option<i64>,
+            Option<String>,
+        ) = conn
+            .query_row(
+                "SELECT action, entity_type, entity_id, description FROM audit_logs WHERE id=1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .unwrap();
         assert_eq!(action, "test_action");
         assert_eq!(entity_type, "test_entity");
         assert_eq!(entity_id, Some(42));
@@ -770,8 +985,13 @@ mod tests {
     fn test_log_audit_null_fields() {
         let conn = init_test_db();
         log_audit(&conn, None, "action", "entity", None, None);
-        let (admin_id, entity_id, description): (Option<i64>, Option<i64>, Option<String>) =
-            conn.query_row("SELECT admin_id, entity_id, description FROM audit_logs WHERE id=1", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap();
+        let (admin_id, entity_id, description): (Option<i64>, Option<i64>, Option<String>) = conn
+            .query_row(
+                "SELECT admin_id, entity_id, description FROM audit_logs WHERE id=1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
         assert!(admin_id.is_none());
         assert!(entity_id.is_none());
         assert!(description.is_none());

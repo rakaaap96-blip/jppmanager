@@ -1,75 +1,93 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { DollarSign, Wrench, Package, AlertTriangle, TrendingUp, Activity, Bell, ShieldAlert } from "lucide-react";
+import {
+  DollarSign,
+  Wrench,
+  Package,
+  AlertTriangle,
+  TrendingUp,
+  Activity,
+  Bell,
+  ShieldAlert,
+} from "lucide-react";
 import { StatCard, BarChart } from "../components/Charts";
 import type { OwnerDashboardStats } from "../types";
 
 export default function OwnerDashboard() {
   const [stats, setStats] = useState<OwnerDashboardStats | null>(null);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    invoke<OwnerDashboardStats>("get_owner_kpi_stats").then(setStats).catch(console.error);
+    invoke<OwnerDashboardStats>("get_owner_kpi_stats")
+      .then(setStats)
+      .catch((e) => setError(String(e)));
   }, []);
 
+  if (error)
+    return (
+      <div className="loading" style={{ color: "var(--danger)" }}>
+        Gagal memuat data: {error}
+      </div>
+    );
   if (!stats) return <div className="loading">Loading...</div>;
 
   const formatRp = (v: number) => "Rp " + (v || 0).toLocaleString("id-ID");
 
-  const vehicleCostData = stats.top_vehicle_costs.map((v) => ({
+  const vehicleCostData = stats.topVehicleCosts.map((v) => ({
     label: v.plate,
-    value: v.total_cost,
+    value: v.totalCost,
     color: "#4f46e5",
   }));
 
-  const sparePartData = stats.top_spare_parts.map((p) => ({
-    label: p.part_name,
-    value: p.usage_count,
+  const sparePartData = stats.topSpareParts.map((p) => ({
+    label: p.partName,
+    value: p.usageCount,
     color: "#10b981",
   }));
 
   return (
     <div className="owner-dashboard">
       <div className="stats-grid">
-        <StatCard 
-          label="Biaya Bulan Ini" 
-          value={formatRp(stats.total_expenses_this_month)} 
-          icon={<TrendingUp size={24} />} 
-          color="indigo" 
+        <StatCard
+          label="Biaya Bulan Ini"
+          value={formatRp(stats.totalExpensesThisMonth)}
+          icon={<TrendingUp size={24} />}
+          color="indigo"
           suffix="Pengeluaran operasional"
         />
-        <StatCard 
-          label="Biaya Tahun Ini" 
-          value={formatRp(stats.total_expenses_this_year)} 
-          icon={<Activity size={24} />} 
-          color="cyan" 
+        <StatCard
+          label="Biaya Tahun Ini"
+          value={formatRp(stats.totalExpensesThisYear)}
+          icon={<Activity size={24} />}
+          color="cyan"
           suffix="Akumulasi tahunan"
         />
-        <StatCard 
-          label="Kasbon Aktif" 
-          value={stats.total_active_cash_advances} 
-          icon={<DollarSign size={24} />} 
-          color="orange" 
+        <StatCard
+          label="Kasbon Aktif"
+          value={stats.totalActiveCashAdvances}
+          icon={<DollarSign size={24} />}
+          color="orange"
           suffix="Jumlah pengajuan aktif"
         />
-        <StatCard 
-          label="Outstanding Kasbon" 
-          value={formatRp(stats.total_outstanding_kasbon)} 
-          icon={<DollarSign size={24} />} 
-          color="red" 
+        <StatCard
+          label="Outstanding Kasbon"
+          value={formatRp(stats.totalOutstandingKasbon)}
+          icon={<DollarSign size={24} />}
+          color="red"
           suffix="Total yang belum lunas"
         />
-        <StatCard 
-          label="Pembayaran Masuk" 
-          value={formatRp(stats.recent_payments_total)} 
-          icon={<TrendingUp size={24} />} 
-          color="green" 
+        <StatCard
+          label="Pembayaran Masuk"
+          value={formatRp(stats.recentPaymentsTotal)}
+          icon={<TrendingUp size={24} />}
+          color="green"
           suffix="Bulan ini"
         />
-        <StatCard 
-          label="Mutasi Stok" 
-          value={stats.recent_inventory_movements} 
-          icon={<Package size={24} />} 
-          color="emerald" 
+        <StatCard
+          label="Mutasi Stok"
+          value={stats.recentInventoryMovements}
+          icon={<Package size={24} />}
+          color="emerald"
           suffix="Barang masuk/keluar"
         />
       </div>
@@ -109,7 +127,9 @@ export default function OwnerDashboard() {
       <div className="dashboard-grid" style={{ gridTemplateColumns: "2fr 1fr" }}>
         <div className="card">
           <div className="card-header">
-            <h3><Wrench size={18} /> Perbaikan Terbaru</h3>
+            <h3>
+              <Wrench size={18} /> Perbaikan Terbaru
+            </h3>
           </div>
           <div className="table-container">
             <table className="table">
@@ -123,7 +143,7 @@ export default function OwnerDashboard() {
                 </tr>
               </thead>
               <tbody>
-                {stats.recent_repairs.length === 0 ? (
+                {stats.recentRepairs.length === 0 ? (
                   <tr>
                     <td colSpan={5}>
                       <div className="empty-state">
@@ -132,17 +152,25 @@ export default function OwnerDashboard() {
                     </td>
                   </tr>
                 ) : (
-                  stats.recent_repairs.map((r) => (
+                  stats.recentRepairs.map((r) => (
                     <tr key={r.id}>
-                      <td><strong>{r.plate}</strong></td>
+                      <td>
+                        <strong>{r.plate}</strong>
+                      </td>
                       <td>{r.description}</td>
                       <td>
-                        <span className={`badge ${r.status === "done" ? "badge-success" : r.status === "in_progress" ? "badge-warning" : "badge-info"}`}>
-                          {r.status}
+                        <span
+                          className={`badge ${r.status === "completed" ? "badge-success" : r.status === "in_progress" ? "badge-warning" : "badge-info"}`}
+                        >
+                          {r.status === "completed"
+                            ? "Selesai"
+                            : r.status === "in_progress"
+                              ? "Proses"
+                              : r.status}
                         </span>
                       </td>
-                      <td>{formatRp(r.total_cost)}</td>
-                      <td>{r.created_at?.slice(0, 10)}</td>
+                      <td>{formatRp(r.totalCost)}</td>
+                      <td>{r.createdAt?.slice(0, 10)}</td>
                     </tr>
                   ))
                 )}
@@ -153,41 +181,49 @@ export default function OwnerDashboard() {
 
         <div className="card">
           <div className="card-header">
-            <h3><Bell size={18} /> Perhatian & Masa Berlaku</h3>
+            <h3>
+              <Bell size={18} /> Perhatian & Masa Berlaku
+            </h3>
           </div>
           <div className="alerts-list">
-            {stats.critical_inventory_items > 0 && (
+            {stats.criticalInventoryItems > 0 && (
               <div className="alert-item danger">
                 <AlertTriangle size={20} />
                 <div>
                   <strong>Stok Kritis</strong>
-                  <p>{stats.critical_inventory_items} item perlu segera dipesan</p>
+                  <p>{stats.criticalInventoryItems} item perlu segera dipesan</p>
                 </div>
               </div>
             )}
-            
-            {stats.upcoming_stnk.length === 0 && stats.upcoming_kir.length === 0 && stats.critical_inventory_items === 0 ? (
+
+            {stats.upcomingStnk.length === 0 &&
+            stats.upcomingKir.length === 0 &&
+            stats.criticalInventoryItems === 0 ? (
               <div className="empty-state" style={{ padding: "20px 0" }}>
                 <ShieldAlert size={32} />
                 <p>Semua operasional aman</p>
               </div>
             ) : (
               <>
-                {stats.upcoming_stnk.map((v) => (
-                  <div key={`stnk-${v.vehicle_id}`} className="alert-item warning">
+                {stats.upcomingStnk.map((v) => (
+                  <div key={`stnk-${v.vehicleId}`} className="alert-item warning">
                     <ShieldAlert size={20} />
                     <div>
                       <strong>STNK Akan Habis</strong>
-                      <p>{v.plate} - {v.expiry_date?.slice(0, 10)}</p>
+                      <p>
+                        {v.plate} - {v.expiryDate?.slice(0, 10)}
+                      </p>
                     </div>
                   </div>
                 ))}
-                {stats.upcoming_kir.map((v) => (
-                  <div key={`kir-${v.vehicle_id}`} className="alert-item orange">
+                {stats.upcomingKir.map((v) => (
+                  <div key={`kir-${v.vehicleId}`} className="alert-item orange">
                     <ShieldAlert size={20} />
                     <div>
                       <strong>KIR Akan Habis</strong>
-                      <p>{v.plate} - {v.expiry_date?.slice(0, 10)}</p>
+                      <p>
+                        {v.plate} - {v.expiryDate?.slice(0, 10)}
+                      </p>
                     </div>
                   </div>
                 ))}
@@ -211,11 +247,15 @@ export default function OwnerDashboard() {
               </tr>
             </thead>
             <tbody>
-              {stats.top_vehicle_costs.map((v) => (
-                <tr key={v.vehicle_id}>
-                  <td><strong>{v.plate}</strong></td>
-                  <td>{formatRp(v.total_repair_cost)}</td>
-                  <td><strong>{formatRp(v.total_cost)}</strong></td>
+              {stats.topVehicleCosts.map((v) => (
+                <tr key={v.vehicleId}>
+                  <td>
+                    <strong>{v.plate}</strong>
+                  </td>
+                  <td>{formatRp(v.totalRepairCost)}</td>
+                  <td>
+                    <strong>{formatRp(v.totalCost)}</strong>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -233,10 +273,10 @@ export default function OwnerDashboard() {
               </tr>
             </thead>
             <tbody>
-              {stats.top_spare_parts.map((p) => (
-                <tr key={p.part_id}>
-                  <td>{p.part_name}</td>
-                  <td>{p.usage_count} kali</td>
+              {stats.topSpareParts.map((p) => (
+                <tr key={p.partId}>
+                  <td>{p.partName}</td>
+                  <td>{p.usageCount} kali</td>
                 </tr>
               ))}
             </tbody>

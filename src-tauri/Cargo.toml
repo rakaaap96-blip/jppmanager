@@ -4,6 +4,9 @@ version = "0.1.0"
 description = "JPP Manager - Manajemen Armada & Inventaris"
 authors = []
 edition = "2021"
+license = "MIT"
+repository = "https://github.com/user/jpp-manager"
+readme = "README.md"
 
 [lib]
 name = "jpp_manager_lib"

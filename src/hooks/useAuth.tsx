@@ -6,6 +6,8 @@ export interface AuthContextType {
   setAdmin: React.Dispatch<React.SetStateAction<AdminInfo | null>>;
 }
 
-const noopSetAdmin = () => { console.warn("useAuth digunakan di luar AuthContext.Provider"); };
+const noopSetAdmin = () => {
+  console.warn("useAuth digunakan di luar AuthContext.Provider");
+};
 export const AuthContext = createContext<AuthContextType>({ admin: null, setAdmin: noopSetAdmin });
 export const useAuth = () => useContext(AuthContext);

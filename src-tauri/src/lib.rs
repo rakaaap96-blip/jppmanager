@@ -3,13 +3,13 @@ use std::fs;
 use std::sync::Mutex;
 use tauri::Manager;
 
-
-mod models;
-mod db;
 mod commands;
+pub mod constants;
+mod db;
+mod models;
 
-use crate::db::{DbState, DataDirState, init_db, perform_auto_backup};
-use crate::commands::*;
+use crate::commands::{admin, finance, fleet, inventory, ops, reports};
+use crate::db::{init_db, perform_auto_backup, DataDirState, DbState};
 
 pub fn run() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
@@ -18,12 +18,14 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .setup(|app| {
-            let data_dir = app.path().app_data_dir()
+            let data_dir = app
+                .path()
+                .app_data_dir()
                 .expect("Failed to get app data dir");
-            
+
             // Auto Backup
             if let Err(e) = perform_auto_backup(&data_dir) {
-                log::error!("Auto backup failed: {}", e);
+                log::error!("Auto backup failed: {e}");
             }
 
             let db_path = data_dir.join("jpp_manager.db");
@@ -44,7 +46,6 @@ pub fn run() {
             inventory::delete_part,
             inventory::stock_in,
             inventory::stock_out,
-
             // Fleet
             fleet::get_vehicles,
             fleet::add_vehicle,
@@ -56,7 +57,8 @@ pub fn run() {
             fleet::add_driver,
             fleet::update_driver,
             fleet::delete_driver,
-
+            fleet::upload_driver_document,
+            fleet::get_driver_document_file,
             // Finance
             finance::get_suppliers,
             finance::add_supplier,
@@ -71,42 +73,17 @@ pub fn run() {
             finance::add_invoice,
             finance::add_payment,
             finance::get_cash_advances,
-            finance::get_archived_cash_advances,
             finance::add_cash_advance,
-            finance::update_cash_advance,
             finance::disburse_cash_advance,
             finance::delete_cash_advance,
             finance::add_cash_advance_repayment,
             finance::get_cash_advance_repayments,
-            finance::get_driver_kasbon_balances,
-            finance::get_admin_cash_advances,
-            finance::get_archived_admin_cash_advances,
-            finance::add_admin_cash_advance,
-            finance::update_admin_cash_advance,
-            finance::disburse_admin_cash_advance,
-            finance::delete_admin_cash_advance,
-            finance::add_admin_cash_advance_repayment,
-            finance::get_admin_cash_advance_repayments,
-            finance::get_admin_kasbon_balances,
-            finance::get_mechanic_cash_advances,
-            finance::get_archived_mechanic_cash_advances,
-            finance::add_mechanic_cash_advance,
-            finance::update_mechanic_cash_advance,
-            finance::disburse_mechanic_cash_advance,
-            finance::delete_mechanic_cash_advance,
-            finance::add_mechanic_cash_advance_repayment,
-            finance::get_mechanic_cash_advance_repayments,
-            finance::get_mechanic_kasbon_balances,
-            finance::get_admin_salaries,
-            finance::get_archived_admin_salaries,
-            finance::add_admin_salary,
-            finance::update_admin_salary,
-            finance::delete_admin_salary,
-            finance::get_mechanic_salaries,
-            finance::get_archived_mechanic_salaries,
-            finance::add_mechanic_salary,
-            finance::update_mechanic_salary,
-            finance::delete_mechanic_salary,
+            finance::get_kasbon_balances,
+            finance::get_salaries,
+            finance::get_archived_salaries,
+            finance::add_salary,
+            finance::update_salary,
+            finance::delete_salary,
             finance::get_expense_requests,
             finance::get_archived_expense_requests,
             finance::add_expense_request,
@@ -129,7 +106,10 @@ pub fn run() {
             finance::get_po_items,
             finance::update_purchase_order,
             finance::delete_purchase_order,
-
+            finance::delete_po_item,
+            finance::update_po_store,
+            finance::upload_transfer_proof,
+            finance::get_transfer_proof_file,
             // Ops
             ops::get_repairs,
             ops::get_archived_repairs,
@@ -160,7 +140,6 @@ pub fn run() {
             ops::upload_pod_photo,
             ops::get_pod_photos,
             ops::get_pod_photo_file,
-
             // Admin
             admin::verify_admin,
             admin::get_enhanced_dashboard_stats,
@@ -170,12 +149,11 @@ pub fn run() {
             admin::add_todo,
             admin::get_admins,
             admin::save_admin,
+            admin::delete_admin,
             admin::clear_all_data,
             admin::get_audit_logs,
-            admin::get_reminders,
-            admin::add_reminder,
-            admin::delete_reminder,
-            admin::toggle_reminder,
+            admin::archive_old_audit_logs,
+            admin::run_maintenance,
             admin::get_mechanics,
             admin::get_employees,
             admin::add_employee,
@@ -186,7 +164,6 @@ pub fn run() {
             admin::get_approvals,
             admin::approve_entity,
             admin::reject_entity,
-
             // Reports
             reports::generate_invoice_pdf,
             reports::get_inventory_report,
@@ -200,7 +177,6 @@ pub fn run() {
             reports::get_owner_kpi_stats,
             reports::generate_pdf_report,
         ])
-
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

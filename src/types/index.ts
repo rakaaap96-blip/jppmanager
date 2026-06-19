@@ -3,7 +3,7 @@ export interface Part {
   name: string;
   sku: string | null;
   qty: number;
-  min_qty: number;
+  minQty: number;
   unit: string;
   category: string | null;
 }
@@ -15,8 +15,10 @@ export interface Vehicle {
   model: string | null;
   year: number | null;
   notes: string | null;
-  stnk_path: string | null;
-  kir_path: string | null;
+  stnkExpiry: string | null;
+  kirExpiry: string | null;
+  stnkPath: string | null;
+  kirPath: string | null;
 }
 
 export interface Supplier {
@@ -35,22 +37,22 @@ export interface Client {
 
 export interface Invoice {
   id: number;
-  client_id: number;
-  client_name?: string;
+  clientId: number;
+  clientName?: string;
   total: number;
   paid: number;
   status: string;
-  due_date: string | null;
-  attached_delivery_orders: number;
-  created_at: string;
+  dueDate: string | null;
+  attachedDeliveryOrders: number;
+  createdAt: string;
   items?: InvoiceItem[];
   archived?: number;
-  archived_at?: string | null;
+  archivedAt?: string | null;
 }
 
 export interface InvoiceItem {
   id: number;
-  invoice_id: number;
+  invoiceId: number;
   description: string;
   qty: number;
   price: number;
@@ -58,7 +60,7 @@ export interface InvoiceItem {
 
 export interface Payment {
   id: number;
-  invoice_id: number;
+  invoiceId: number;
   amount: number;
   date: string;
   method: string;
@@ -69,242 +71,172 @@ export interface Todo {
   title: string;
   description: string | null;
   done: boolean;
-  due_date: string | null;
-  created_at: string;
+  dueDate: string | null;
+  createdAt: string;
 }
 
 export interface StockTransaction {
   id: number;
-  part_id: number;
+  partId: number;
   qty: number;
   type: string;
   reason: string | null;
-  admin_id: number | null;
-  created_at: string;
-  part_name: string | null;
-  supplier_id: number | null;
-  supplier_name: string | null;
+  adminId: number | null;
+  createdAt: string;
+  partName: string | null;
+  supplierId: number | null;
+  supplierName: string | null;
 }
 
-// ── NEW TYPES FOR REPORTING ──
-
-export interface Mechanic {
+export interface Employee {
   id: number;
   name: string;
   phone: string | null;
+  employeeType: string;
   specialization: string | null;
-  hire_date: string | null;
+  hireDate: string | null;
   salary: number;
-}
-
-export interface Driver {
-  id: number;
-  name: string;
-  phone: string | null;
-  license_number: string | null;
-  vehicle_id: number | null;
-}
-
-export interface Repair {
-  id: number;
-  vehicle_id: number;
-  mechanic_id: number | null;
-  description: string;
-  damage_report: string | null;
-  actions_taken: string | null;
-  start_date: string | null;
-  end_date: string | null;
-  status: string;
-  total_cost: number;
-  created_at: string;
-  archived?: number;
-  archived_at?: string | null;
-}
-
-export interface RepairPart {
-  id: number;
-  repair_id: number;
-  part_id: number;
-  qty: number;
-  price: number;
+  username: string | null;
+  licenseNumber: string | null;
+  vehicleId: number | null;
+  ktpPath: string | null;
+  simPath: string | null;
+  createdAt: string;
 }
 
 export interface CashAdvance {
   id: number;
-  driver_id: number;
+  employeeId: number;
+  employeeName: string;
+  employeeType: string;
   amount: number;
-  paid_amount: number;
+  paidAmount: number;
   remaining: number;
-  disbursed_amount: number;
-  request_date: string;
-  approval_status: string;
-  approved_by: number | null;
+  disbursedAmount: number;
+  requestDate: string;
+  approvalStatus: string;
+  approvedBy: number | null;
+  approvalDate: string | null;
   notes: string | null;
-  created_at: string;
-  requester_name?: string;
-  approver_name?: string;
-  approval_date?: string | null;
+  createdAt: string;
+  approverName?: string;
   archived?: number;
-  archived_at?: string | null;
+  archivedAt?: string | null;
 }
 
 export interface CashAdvanceRepayment {
   id: number;
-  cash_advance_id: number;
+  cashAdvanceId: number;
   amount: number;
   date: string;
   notes: string | null;
   source: string | null;
-  travel_money_id: number | null;
+  travelMoneyId: number | null;
+  salaryId: number | null;
+  createdAt: string;
 }
 
-export interface AuditLog {
+export interface Salary {
   id: number;
-  admin_id: number | null;
-  action: string;
-  entity_type: string;
-  entity_id: number | null;
-  description: string | null;
-  created_at: string;
-}
-
-// ── REPORT TYPES ──
-
-export interface InventoryReport {
-  total_parts: number;
-  total_stock_in: number;
-  total_stock_out: number;
-  low_stock_parts: Part[];
-  recent_transactions: StockTransaction[];
-  total_expenses: number;
-}
-
-export interface MechanicStat {
-  mechanic_id: number;
-  mechanic_name: string;
-  repair_count: number;
-  total_cost: number;
-}
-
-export interface MechanicReport {
-  total_repairs: number;
-  completed_repairs: number;
-  total_cost: number;
-  mechanics: MechanicStat[];
-}
-
-export interface CashAdvanceWithDriver {
-  id: number;
-  driver_name: string;
+  employeeId: number;
+  employeeName: string;
+  employeeType: string;
   amount: number;
-  repaid: number;
-  outstanding: number;
-  request_date: string;
-  approval_status: string;
-}
-
-export interface CashAdvanceReport {
-  total_issued: number;
-  total_repaid: number;
-  outstanding: number;
-  advances: CashAdvanceWithDriver[];
-}
-
-export interface MonthlyExpense {
-  month: string;
-  inventory: number;
-  repairs: number;
-  kasbon: number;
-}
-
-export interface FinancialReport {
-  total_inventory_expense: number;
-  total_repair_expense: number;
-  total_kasbon: number;
-  total_operational: number;
-  monthly_breakdown: MonthlyExpense[];
-}
-
-export interface StockTrend {
-  month: string;
-  stock_in: number;
-  stock_out: number;
-}
-
-export interface EnhancedDashboardStats {
-  total_parts: number;
-  total_vehicles: number;
-  unpaid_invoices: number;
-  low_stock_parts: number;
-  total_mechanics: number;
-  total_drivers: number;
-  active_repairs: number;
-  pending_kasbon: number;
-  total_admins: number;
-  recent_activities: AuditLog[];
-  stock_trend: StockTrend[];
-}
-
-export interface PurchaseOrder {
-  id: number;
-  supplier_id: number;
-  order_date: string;
-  expected_date: string | null;
+  paidAmount: number;
+  remaining: number;
+  period: string | null;
   status: string;
+  paymentDate: string | null;
   notes: string | null;
-  admin_id: number | null;
-  created_at: string;
-  approval_status: string;
-  approved_by: number | null;
-  approval_date: string | null;
+  createdAt: string;
   archived?: number;
-  archived_at?: string | null;
+  archivedAt?: string | null;
 }
 
-export interface PurchaseOrderItem {
+export interface Repair {
   id: number;
-  po_id: number;
-  part_id: number;
+  vehicleId: number;
+  mechanicId: number | null;
+  description: string;
+  damageReport: string | null;
+  actionsTaken: string | null;
+  startDate: string | null;
+  endDate: string | null;
+  status: string;
+  totalCost: number;
+  createdAt: string;
+  archived?: number;
+  archivedAt?: string | null;
+}
+
+export interface RepairPart {
+  id: number;
+  repairId: number;
+  partId: number;
   qty: number;
   price: number;
 }
 
-export interface Reminder {
+export interface AuditLog {
   id: number;
-  title: string;
+  adminId: number | null;
+  action: string;
+  entityType: string;
+  entityId: number | null;
   description: string | null;
-  remind_at: string;
-  remind_type: string;
-  related_entity: string | null;
-  related_id: number | null;
-  done: boolean;
-  created_at: string;
+  createdAt: string;
 }
 
-// ── NEW REPORT TYPES ──
-
-export interface VehicleCostReport {
-  vehicle_id: number;
-  plate: string;
-  total_repair_cost: number;
-  total_cost: number;
+export interface StockTrend {
+  month: string;
+  stockIn: number;
+  stockOut: number;
 }
 
-export interface SupplierStat {
-  supplier_id: number;
-  supplier_name: string;
-  order_count: number;
-  total_spent: number;
+export interface EnhancedDashboardStats {
+  totalParts: number;
+  totalVehicles: number;
+  unpaidInvoices: number;
+  lowStockParts: number;
+  totalMechanics: number;
+  totalDrivers: number;
+  activeRepairs: number;
+  pendingKasbon: number;
+  totalAdmins: number;
+  recentActivities: AuditLog[];
+  stockTrend: StockTrend[];
+  upcomingStnk: VehicleExpiry[];
+  upcomingKir: VehicleExpiry[];
 }
 
-export interface SupplierReport {
-  total_orders: number;
-  total_spent: number;
-  pending_orders: number;
-  supplier_stats: SupplierStat[];
+export interface PurchaseOrder {
+  id: number;
+  supplierId: number;
+  orderDate: string;
+  expectedDate: string | null;
+  status: string;
+  notes: string | null;
+  adminId: number | null;
+  createdAt: string;
+  approvalStatus: string;
+  approvedBy: number | null;
+  approvalDate: string | null;
+  archived?: number;
+  archivedAt?: string | null;
+  storeName?: string | null;
+  transferProofPath?: string | null;
+  itemName?: string | null;
+  totalQty?: number | null;
 }
 
-// ── AUTH TYPES ──
+export interface PurchaseOrderItem {
+  id: number;
+  poId: number;
+  partId: number;
+  itemName?: string;
+  qty: number;
+  price: number;
+}
 
 export interface AdminInfo {
   id: number;
@@ -312,17 +244,15 @@ export interface AdminInfo {
   role: string;
 }
 
-// ── APPROVAL TYPES ──
-
 export interface Approval {
   id: number;
-  entity_type: string;
-  entity_id: number;
-  requester_name: string | null;
-  approver_name: string | null;
+  entityType: string;
+  entityId: number;
+  requesterName: string | null;
+  approverName: string | null;
   status: string;
-  request_date: string;
-  approval_date: string | null;
+  requestDate: string;
+  approvalDate: string | null;
   notes: string | null;
   description: string;
 }
@@ -332,313 +262,270 @@ export interface ExpenseRequest {
   title: string;
   description: string | null;
   amount: number;
-  paid_amount: number;
+  paidAmount: number;
   remaining: number;
-  expense_type: string;
+  expenseType: string;
   status: string;
-  requester_id: number | null;
-  requester_name: string | null;
-  request_date: string;
-  approval_date: string | null;
-  approved_by: number | null;
+  requesterId: number | null;
+  requesterName: string | null;
+  requestDate: string;
+  approvalDate: string | null;
+  approvedBy: number | null;
   notes: string | null;
-  created_at: string;
+  createdAt: string;
   archived?: number;
-  archived_at?: string | null;
+  archivedAt?: string | null;
 }
 
 export interface ExpensePayment {
   id: number;
-  expense_id: number;
+  expenseId: number;
   amount: number;
-  payment_date: string;
+  paymentDate: string;
   notes: string | null;
-  created_at: string;
+  createdAt: string;
 }
-
-// ── OWNER KPI DASHBOARD TYPES ──
-
-export interface TopVehicleCost {
-  vehicle_id: number;
-  plate: string;
-  total_repair_cost: number;
-  total_cost: number;
-}
-
-export interface TopSparePart {
-  part_id: number;
-  part_name: string;
-  usage_count: number;
-}
-
-export interface VehicleExpiry {
-  vehicle_id: number;
-  plate: string;
-  expiry_date: string | null;
-  expiry_type: string;
-}
-
-export interface RepairSummary {
-  id: number;
-  vehicle_id: number;
-  plate: string;
-  description: string;
-  status: string;
-  total_cost: number;
-  created_at: string;
-}
-
-export interface OwnerDashboardStats {
-  total_expenses_this_month: number;
-  total_expenses_this_year: number;
-  top_vehicle_costs: TopVehicleCost[];
-  top_spare_parts: TopSparePart[];
-  total_active_cash_advances: number;
-  total_outstanding_kasbon: number;
-  critical_inventory_items: number;
-  upcoming_stnk: VehicleExpiry[];
-  upcoming_kir: VehicleExpiry[];
-  recent_repairs: RepairSummary[];
-  recent_inventory_movements: number;
-  recent_payments_total: number;
-}
-
-export interface DriverReport {
-  driver_id: number;
-  driver_name: string;
-  phone: string | null;
-  license_number: string | null;
-  assigned_vehicle_plate: string | null;
-  total_kasbon: number;
-  total_repaid: number;
-  outstanding_balance: number;
-}
-
-// ── SUPPLIER INVOICE ATTACHMENT TYPES ──
-
-export interface SupplierInvoiceAttachment {
-  id: number;
-  invoice_number: string;
-  supplier_id: number;
-  supplier_name: string | null;
-  invoice_date: string | null;
-  total_amount: number;
-  paid_amount: number;
-  file_name: string;
-  stored_path: string;
-  file_type: string;
-  file_size: number;
-  po_id: number | null;
-  expense_id: number | null;
-  stock_transaction_id: number | null;
-  uploaded_by: number;
-  uploader_name: string | null;
-  upload_date: string;
-  is_active: boolean;
-  replaced_by: number | null;
-  archived?: number;
-  archived_at?: string | null;
-}
-
-export interface SupplierInvoiceStat {
-  supplier_id: number;
-  supplier_name: string;
-  total_pos: number;
-  with_invoice: number;
-  without_invoice: number;
-}
-
-export interface InvoiceComplianceReport {
-  total_attached: number;
-  total_missing: number;
-  compliance_pct: number;
-  by_supplier: SupplierInvoiceStat[];
-}
-
-// ── SUPPLIER PAYMENT ──
-
-export interface SupplierPayment {
-  id: number;
-  invoice_id: number;
-  amount: number;
-  method: string;
-  payment_date: string;
-  proof_path: string | null;
-  notes: string | null;
-  created_at: string;
-}
-
-// ── TRAVEL PERMIT & TRAVEL MONEY TYPES ──
 
 export interface TravelPermit {
   id: number;
-  driver_id: number;
-  driver_name: string;
-  vehicle_id: number | null;
-  vehicle_plate: string | null;
+  driverId: number;
+  driverName: string;
+  vehicleId: number | null;
+  vehiclePlate: string | null;
   destination: string;
   purpose: string | null;
-  start_date: string;
-  end_date: string;
+  startDate: string;
+  endDate: string;
   status: string;
-  approved_by: number | null;
-  approval_date: string | null;
+  approvedBy: number | null;
+  approvalDate: string | null;
   notes: string | null;
-  created_at: string;
+  createdAt: string;
   archived?: number;
-  archived_at?: string | null;
+  archivedAt?: string | null;
 }
 
 export interface TravelMoney {
   id: number;
-  travel_permit_id: number | null;
-  driver_id: number;
-  driver_name: string;
-  total_amount: number;
-  paid_amount: number;
-  kasbon_deduction: number;
+  travelPermitId: number | null;
+  driverId: number;
+  driverName: string;
+  totalAmount: number;
+  paidAmount: number;
+  kasbonDeduction: number;
   remaining: number;
-  installment_count: number;
+  installmentCount: number;
   description: string | null;
   status: string;
-  request_date: string;
-  approval_status: string;
-  approved_by: number | null;
-  approval_date: string | null;
-  created_at: string;
-  cash_advance_id: number | null;
+  requestDate: string;
+  approvalStatus: string;
+  approvedBy: number | null;
+  approvalDate: string | null;
+  createdAt: string;
+  cashAdvanceId: number | null;
   archived?: number;
-  archived_at?: string | null;
+  archivedAt?: string | null;
 }
-
-export interface TravelMoneyInstallment {
-  id: number;
-  travel_money_id: number;
-  installment_number: number;
-  amount: number;
-  paid_date: string;
-  notes: string | null;
-  created_at: string;
-}
-
-// ── PROOF OF DELIVERY TYPES ──
 
 export interface ProofOfDelivery {
   id: number;
-  client_id: number;
-  client_name: string;
-  invoice_id: number | null;
-  invoice_number: string | null;
-  driver_name: string | null;
-  total_orders: number;
+  clientId: number;
+  clientName: string;
+  invoiceId: number | null;
+  invoiceNumber: string | null;
+  driverName: string | null;
+  totalOrders: number;
   status: string;
   notes: string | null;
-  created_at: string;
-  received_at: string | null;
+  createdAt: string;
+  receivedAt: string | null;
   archived?: number;
-  archived_at?: string | null;
+  archivedAt?: string | null;
+}
+
+export interface InventoryReport {
+  totalParts: number;
+  totalStockIn: number;
+  totalStockOut: number;
+  lowStockParts: Part[];
+  recentTransactions: StockTransaction[];
+  totalExpenses: number;
+}
+
+export interface MechanicStat {
+  mechanicId: number;
+  mechanicName: string;
+  repairCount: number;
+  totalCost: number;
+}
+
+export interface MechanicReport {
+  totalRepairs: number;
+  completedRepairs: number;
+  totalCost: number;
+  mechanics: MechanicStat[];
+}
+
+export interface CashAdvanceReport {
+  totalIssued: number;
+  totalRepaid: number;
+  outstanding: number;
+  advances: CashAdvanceWithDriver[];
+}
+
+export interface CashAdvanceWithDriver {
+  id: number;
+  driverName: string;
+  amount: number;
+  repaid: number;
+  outstanding: number;
+  requestDate: string;
+  approvalStatus: string;
+}
+
+export interface FinancialReport {
+  totalInventoryExpense: number;
+  totalRepairExpense: number;
+  totalKasbon: number;
+  totalOperational: number;
+  monthlyBreakdown: MonthlyExpense[];
+}
+
+export interface MonthlyExpense {
+  month: string;
+  inventory: number;
+  repairs: number;
+  kasbon: number;
+}
+
+export interface OwnerDashboardStats {
+  totalExpensesThisMonth: number;
+  totalExpensesThisYear: number;
+  topVehicleCosts: TopVehicleCost[];
+  topSpareParts: TopSparePart[];
+  totalActiveCashAdvances: number;
+  totalOutstandingKasbon: number;
+  criticalInventoryItems: number;
+  upcomingStnk: VehicleExpiry[];
+  upcomingKir: VehicleExpiry[];
+  recentRepairs: RepairSummary[];
+  recentInventoryMovements: number;
+  recentPaymentsTotal: number;
+}
+
+export interface TopVehicleCost {
+  vehicleId: number;
+  plate: string;
+  totalRepairCost: number;
+  totalCost: number;
+}
+
+export interface TopSparePart {
+  partId: number;
+  partName: string;
+  usageCount: number;
+}
+
+export interface VehicleExpiry {
+  vehicleId: number;
+  plate: string;
+  expiryDate: string | null;
+  expiryType: string;
+}
+
+export interface RepairSummary {
+  id: number;
+  vehicleId: number;
+  plate: string;
+  description: string;
+  status: string;
+  totalCost: number;
+  createdAt: string;
+}
+
+export interface VehicleCostReport {
+  vehicleId: number;
+  plate: string;
+  totalRepairCost: number;
+  totalCost: number;
+}
+
+export interface SupplierStat {
+  supplierId: number;
+  supplierName: string;
+  orderCount: number;
+  totalSpent: number;
+}
+
+export interface SupplierReport {
+  totalOrders: number;
+  totalSpent: number;
+  pendingOrders: number;
+  supplierStats: SupplierStat[];
+}
+
+export interface SupplierInvoiceAttachment {
+  id: number;
+  invoiceNumber: string;
+  supplierId: number;
+  supplierName: string;
+  invoiceDate: string | null;
+  totalAmount: number;
+  paidAmount: number;
+  fileName: string | null;
+  storedPath: string | null;
+  fileType: string | null;
+  fileSize: number | null;
+  poId: number | null;
+  expenseId: number | null;
+  stockTransactionId: number | null;
+  uploadedBy: number | null;
+  uploaderName: string | null;
+  uploadDate: string;
+  isActive: boolean;
+  replacedBy: number | null;
+  archived?: number;
+  archivedAt?: string | null;
+}
+
+export interface InvoiceComplianceReport {
+  totalAttached: number;
+  totalMissing: number;
+  compliancePct: number;
+  bySupplier: SupplierInvoiceStat[];
+}
+
+export interface SupplierInvoiceStat {
+  supplierId: number;
+  supplierName: string;
+  totalPos: number;
+  withInvoice: number;
+  withoutInvoice: number;
+}
+
+export interface SupplierPayment {
+  id: number;
+  invoiceId: number;
+  amount: number;
+  method: string;
+  paymentDate: string;
+  proofPath: string | null;
+  notes: string | null;
+  createdAt: string;
 }
 
 export interface PodPhoto {
   id: number;
-  pod_id: number;
-  file_name: string;
-  upload_date: string;
-}
-
-// ── ADMIN CASH ADVANCE TYPES ──
-
-export interface Employee {
-  id: number;
-  name: string;
-  phone: string | null;
-  employee_type: string;
-  specialization: string | null;
-  hire_date: string | null;
-  salary: number;
-  username: string | null;
-  created_at: string;
-}
-
-export interface AdminCashAdvance {
-  id: number;
-  employee_id: number;
-  employee_name: string;
-  amount: number;
-  paid_amount: number;
-  remaining: number;
-  disbursed_amount: number;
-  request_date: string;
-  approval_status: string;
-  approved_by: number | null;
-  approval_date: string | null;
-  notes: string | null;
-  created_at: string;
-  approver_name: string | null;
-  archived?: number;
-  archived_at?: string | null;
-}
-
-export interface AdminCashAdvanceRepayment {
-  id: number;
-  admin_cash_advance_id: number;
-  amount: number;
-  date: string;
-  notes: string | null;
-  source: string | null;
-  salary_id: number | null;
-}
-
-export interface MechanicCashAdvance {
-  id: number;
-  employee_id: number;
-  employee_name: string;
-  amount: number;
-  paid_amount: number;
-  remaining: number;
-  disbursed_amount: number;
-  request_date: string;
-  approval_status: string;
-  approved_by: number | null;
-  approval_date: string | null;
-  notes: string | null;
-  created_at: string;
-  approver_name: string | null;
-  archived?: number;
-  archived_at?: string | null;
-}
-
-export interface MechanicCashAdvanceRepayment {
-  id: number;
-  mechanic_cash_advance_id: number;
-  amount: number;
-  date: string;
-  notes: string | null;
-  source: string | null;
-  salary_id: number | null;
+  podId: number;
+  fileName: string;
+  uploadDate: string;
 }
 
 export interface MechanicKasbonBalance {
-  employee_id: number;
-  employee_name: string;
+  employeeId: number;
+  employeeName: string;
   phone: string | null;
-  total_kasbon: number;
-  total_repaid: number;
-  outstanding_balance: number;
-}
-
-export interface Salary {
-  id: number;
-  employee_id: number;
-  employee_name: string;
-  amount: number;
-  paid_amount: number;
-  remaining: number;
-  period: string | null;
-  status: string;
-  payment_date: string | null;
-  notes: string | null;
-  created_at: string;
-  archived?: number;
-  archived_at?: string | null;
+  totalKasbon: number;
+  totalRepaid: number;
+  outstandingBalance: number;
 }

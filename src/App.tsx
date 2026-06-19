@@ -18,24 +18,19 @@ import CashAdvances from "./pages/CashAdvances";
 import Invoices from "./pages/Invoices";
 import Reports from "./pages/Reports";
 import AuditLogs from "./pages/AuditLogs";
+import Maintenance from "./pages/Maintenance";
 import Todos from "./pages/Todos";
 import Admin from "./pages/Admin";
 import PurchaseOrders from "./pages/PurchaseOrders";
 import SupplierInvoices from "./pages/SupplierInvoices";
 import ExpenseRequests from "./pages/ExpenseRequests";
-import Reminders from "./pages/Reminders";
 import Approvals from "./pages/Approvals";
 import OwnerDashboard from "./pages/OwnerDashboard";
 import TravelPermits from "./pages/TravelPermits";
 import TravelMoney from "./pages/TravelMoney";
 import ProofOfDelivery from "./pages/ProofOfDelivery";
-import CashAdvanceBalance from "./pages/CashAdvanceBalance";
-import AdminCashAdvances from "./pages/AdminCashAdvances";
-import AdminCashAdvanceBalance from "./pages/AdminCashAdvanceBalance";
-import MechanicCashAdvances from "./pages/MechanicCashAdvances";
-import MechanicCashAdvanceBalance from "./pages/MechanicCashAdvanceBalance";
-import AdminSalaries from "./pages/AdminSalaries";
-import MechanicSalaries from "./pages/MechanicSalaries";
+import Salaries from "./pages/Salaries";
+import KasbonBalances from "./pages/KasbonBalances";
 import type { AdminInfo } from "./types";
 
 const PAGE_TITLES: Record<string, string> = {
@@ -49,7 +44,9 @@ const PAGE_TITLES: Record<string, string> = {
   suppliers: "Supplier",
   clients: "Klien",
   repairs: "Perbaikan & Servis",
-  cash_advances: "Kasbon Driver",
+  cash_advances: "Kasbon Karyawan",
+  salaries: "Penggajian",
+  kasbon_balances: "Detail Kasbon",
   travel_permits: "Surat Izin Jalan",
   travel_money: "Uang Jalan",
   proof_of_delivery: "Proof of Delivery",
@@ -59,16 +56,9 @@ const PAGE_TITLES: Record<string, string> = {
   approvals: "Persetujuan",
   reports: "Laporan & Cetak",
   audit_logs: "Riwayat Aktivitas",
-  reminders: "Pengingat & Masa Berlaku",
+  maintenance: "Maintenance Database",
   todos: "To-Do List",
   admin: "Pengaturan Admin",
-  cash_advance_balance: "Saldo Kasbon Driver",
-  admin_cash_advances: "Kasbon Admin",
-  admin_cash_advance_balance: "Saldo Kasbon Admin",
-  mechanic_cash_advances: "Kasbon Mekanik",
-  mechanic_cash_advance_balance: "Saldo Kasbon Mekanik",
-  admin_salaries: "Gajih Admin",
-  mechanic_salaries: "Gajih Mekanik",
 };
 
 window.alert = (msg: string) => {
@@ -112,37 +102,58 @@ export default function App() {
 
   const renderPage = () => {
     switch (page) {
-      case "dashboard": return <Dashboard />;
-      case "owner_dashboard": return <OwnerDashboard />;
-      case "supplier_invoices": return <SupplierInvoices />;
-      case "inventory": return <Inventory />;
-      case "vehicles": return <Vehicles />;
-      case "employees": return <Employees />;
-      case "drivers": return <Drivers />;
-      case "suppliers": return <Suppliers />;
-      case "clients": return <Clients />;
-      case "repairs": return <Repairs />;
-      case "cash_advances": return <CashAdvances />;
-      case "invoices": return <Invoices />;
-      case "reports": return <Reports />;
-      case "audit_logs": return <AuditLogs />;
-      case "travel_permits": return <TravelPermits />;
-      case "travel_money": return <TravelMoney />;
-      case "proof_of_delivery": return <ProofOfDelivery />;
-      case "expense_requests": return <ExpenseRequests />;
-      case "purchase_orders": return <PurchaseOrders />;
-      case "reminders": return <Reminders />;
-      case "todos": return <Todos />;
-      case "admin": return <Admin />;
-      case "approvals": return <Approvals />;
-      case "cash_advance_balance": return <CashAdvanceBalance />;
-      case "admin_cash_advances": return <AdminCashAdvances />;
-      case "admin_cash_advance_balance": return <AdminCashAdvanceBalance />;
-      case "mechanic_cash_advances": return <MechanicCashAdvances />;
-      case "mechanic_cash_advance_balance": return <MechanicCashAdvanceBalance />;
-      case "admin_salaries": return <AdminSalaries />;
-      case "mechanic_salaries": return <MechanicSalaries />;
-      default: return <Dashboard />;
+      case "dashboard":
+        return <Dashboard />;
+      case "owner_dashboard":
+        return <OwnerDashboard />;
+      case "supplier_invoices":
+        return <SupplierInvoices />;
+      case "inventory":
+        return <Inventory />;
+      case "vehicles":
+        return <Vehicles />;
+      case "employees":
+        return <Employees />;
+      case "drivers":
+        return <Drivers />;
+      case "suppliers":
+        return <Suppliers />;
+      case "clients":
+        return <Clients />;
+      case "repairs":
+        return <Repairs />;
+      case "cash_advances":
+        return <CashAdvances />;
+      case "salaries":
+        return <Salaries />;
+      case "kasbon_balances":
+        return <KasbonBalances />;
+      case "invoices":
+        return <Invoices />;
+      case "reports":
+        return <Reports />;
+      case "audit_logs":
+        return <AuditLogs />;
+      case "maintenance":
+        return <Maintenance />;
+      case "travel_permits":
+        return <TravelPermits />;
+      case "travel_money":
+        return <TravelMoney />;
+      case "proof_of_delivery":
+        return <ProofOfDelivery />;
+      case "expense_requests":
+        return <ExpenseRequests />;
+      case "purchase_orders":
+        return <PurchaseOrders />;
+      case "todos":
+        return <Todos />;
+      case "admin":
+        return <Admin />;
+      case "approvals":
+        return <Approvals />;
+      default:
+        return <Dashboard />;
     }
   };
 
@@ -150,13 +161,19 @@ export default function App() {
     <AuthContext.Provider value={{ admin, setAdmin }}>
       <ConfirmProvider>
         <LoginModal open={showLogin} onLogin={handleLogin} />
-        {authError && <div className="login-overlay"><div className="login-card"><p style={{ color: "var(--danger)" }}>{authError}</p></div></div>}
+        {authError && (
+          <div className="login-overlay">
+            <div className="login-card">
+              <p style={{ color: "var(--danger)" }}>{authError}</p>
+            </div>
+          </div>
+        )}
         {isAuthenticated && (
           <div className={`app-layout ${sidebarCollapsed ? "collapsed" : ""}`}>
-            <Sidebar 
-              active={page} 
-              onNavigate={setPage} 
-              onLogout={handleLogout} 
+            <Sidebar
+              active={page}
+              onNavigate={setPage}
+              onLogout={handleLogout}
               collapsed={sidebarCollapsed}
               onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
             />
@@ -166,12 +183,10 @@ export default function App() {
                   <h2>{PAGE_TITLES[page] || page}</h2>
                 </div>
                 <div className="flex items-center gap-4">
-                  <span className="badge badge-info">JPP Manager v0.1</span>
+                  <span className="badge badge-info">E-Manager v0.1</span>
                 </div>
               </div>
-              <div className="page-content">
-                {renderPage()}
-              </div>
+              <div className="page-content">{renderPage()}</div>
             </div>
           </div>
         )}

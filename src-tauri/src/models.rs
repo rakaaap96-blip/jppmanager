@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Part {
     pub id: i64,
     pub name: String,
@@ -12,6 +13,7 @@ pub struct Part {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Vehicle {
     pub id: i64,
     pub plate: String,
@@ -19,11 +21,14 @@ pub struct Vehicle {
     pub model: Option<String>,
     pub year: Option<i64>,
     pub notes: Option<String>,
+    pub stnk_expiry: Option<String>,
+    pub kir_expiry: Option<String>,
     pub stnk_path: Option<String>,
     pub kir_path: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Supplier {
     pub id: i64,
     pub name: String,
@@ -32,6 +37,7 @@ pub struct Supplier {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Client {
     pub id: i64,
     pub name: String,
@@ -40,6 +46,7 @@ pub struct Client {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Invoice {
     pub id: i64,
     pub client_id: i64,
@@ -54,6 +61,7 @@ pub struct Invoice {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ProofOfDelivery {
     pub id: i64,
     pub client_id: i64,
@@ -71,6 +79,7 @@ pub struct ProofOfDelivery {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PodPhotoUpload {
     pub id: i64,
     pub pod_id: i64,
@@ -79,6 +88,7 @@ pub struct PodPhotoUpload {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Todo {
     pub id: i64,
     pub title: String,
@@ -89,6 +99,7 @@ pub struct Todo {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct StockTransaction {
     pub id: i64,
     pub part_id: i64,
@@ -103,15 +114,80 @@ pub struct StockTransaction {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
-pub struct Driver {
+#[serde(rename_all = "camelCase")]
+pub struct Employee {
     pub id: i64,
     pub name: String,
     pub phone: Option<String>,
+    pub employee_type: String, // 'mechanic', 'admin', 'driver'
+    pub specialization: Option<String>,
+    pub hire_date: Option<String>,
+    pub salary: f64,
+    pub username: Option<String>,
     pub license_number: Option<String>,
     pub vehicle_id: Option<i64>,
+    pub ktp_path: Option<String>,
+    pub sim_path: Option<String>,
+    pub created_at: String,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CashAdvance {
+    pub id: i64,
+    pub employee_id: i64,
+    pub employee_name: String,
+    pub employee_type: String,
+    pub amount: f64,
+    pub paid_amount: f64,
+    pub remaining: f64,
+    pub disbursed_amount: f64,
+    pub request_date: String,
+    pub approval_status: String,
+    pub approved_by: Option<i64>,
+    pub approval_date: Option<String>,
+    pub notes: Option<String>,
+    pub created_at: String,
+    pub approver_name: Option<String>,
+    pub archived: Option<i64>,
+    pub archived_at: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CashAdvanceRepayment {
+    pub id: i64,
+    pub cash_advance_id: i64,
+    pub amount: f64,
+    pub date: String,
+    pub notes: Option<String>,
+    pub source: Option<String>,
+    pub travel_money_id: Option<i64>,
+    pub salary_id: Option<i64>,
+    pub created_at: String,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Salary {
+    pub id: i64,
+    pub employee_id: i64,
+    pub employee_name: String,
+    pub employee_type: String,
+    pub amount: f64,
+    pub paid_amount: f64,
+    pub remaining: f64,
+    pub period: Option<String>,
+    pub status: String,
+    pub payment_date: Option<String>,
+    pub notes: Option<String>,
+    pub created_at: String,
+    pub archived: Option<i64>,
+    pub archived_at: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Repair {
     pub id: i64,
     pub vehicle_id: i64,
@@ -129,6 +205,7 @@ pub struct Repair {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct RepairPart {
     pub id: i64,
     pub repair_id: i64,
@@ -138,109 +215,7 @@ pub struct RepairPart {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
-pub struct CashAdvance {
-    pub id: i64,
-    pub driver_id: i64,
-    pub amount: f64,
-    pub paid_amount: f64,
-    pub remaining: f64,
-    pub disbursed_amount: f64,
-    pub request_date: String,
-    pub approval_status: String,
-    pub approved_by: Option<i64>,
-    pub notes: Option<String>,
-    pub created_at: String,
-    pub archived: Option<i64>,
-    pub archived_at: Option<String>,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-pub struct CashAdvanceRepayment {
-    pub id: i64,
-    pub cash_advance_id: i64,
-    pub amount: f64,
-    pub date: String,
-    pub notes: Option<String>,
-    pub source: Option<String>,
-    pub travel_money_id: Option<i64>,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-pub struct AdminCashAdvance {
-    pub id: i64,
-    pub employee_id: i64,
-    pub employee_name: String,
-    pub amount: f64,
-    pub paid_amount: f64,
-    pub remaining: f64,
-    pub disbursed_amount: f64,
-    pub request_date: String,
-    pub approval_status: String,
-    pub approved_by: Option<i64>,
-    pub approval_date: Option<String>,
-    pub notes: Option<String>,
-    pub created_at: String,
-    pub approver_name: Option<String>,
-    pub archived: Option<i64>,
-    pub archived_at: Option<String>,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-pub struct AdminCashAdvanceRepayment {
-    pub id: i64,
-    pub admin_cash_advance_id: i64,
-    pub amount: f64,
-    pub date: String,
-    pub notes: Option<String>,
-    pub source: Option<String>,
-    pub salary_id: Option<i64>,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-pub struct Employee {
-    pub id: i64,
-    pub name: String,
-    pub phone: Option<String>,
-    pub employee_type: String,
-    pub specialization: Option<String>,
-    pub hire_date: Option<String>,
-    pub salary: f64,
-    pub username: Option<String>,
-    pub created_at: String,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-pub struct MechanicCashAdvance {
-    pub id: i64,
-    pub employee_id: i64,
-    pub employee_name: String,
-    pub amount: f64,
-    pub paid_amount: f64,
-    pub remaining: f64,
-    pub disbursed_amount: f64,
-    pub request_date: String,
-    pub approval_status: String,
-    pub approved_by: Option<i64>,
-    pub approval_date: Option<String>,
-    pub notes: Option<String>,
-    pub created_at: String,
-    pub approver_name: Option<String>,
-    pub archived: Option<i64>,
-    pub archived_at: Option<String>,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-pub struct MechanicCashAdvanceRepayment {
-    pub id: i64,
-    pub mechanic_cash_advance_id: i64,
-    pub amount: f64,
-    pub date: String,
-    pub notes: Option<String>,
-    pub source: Option<String>,
-    pub salary_id: Option<i64>,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct MechanicKasbonBalance {
     pub employee_id: i64,
     pub employee_name: String,
@@ -251,40 +226,7 @@ pub struct MechanicKasbonBalance {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
-pub struct AdminSalary {
-    pub id: i64,
-    pub employee_id: i64,
-    pub employee_name: String,
-    pub amount: f64,
-    pub paid_amount: f64,
-    pub remaining: f64,
-    pub period: Option<String>,
-    pub status: String,
-    pub payment_date: Option<String>,
-    pub notes: Option<String>,
-    pub created_at: String,
-    pub archived: Option<i64>,
-    pub archived_at: Option<String>,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-pub struct MechanicSalary {
-    pub id: i64,
-    pub employee_id: i64,
-    pub employee_name: String,
-    pub amount: f64,
-    pub paid_amount: f64,
-    pub remaining: f64,
-    pub period: Option<String>,
-    pub status: String,
-    pub payment_date: Option<String>,
-    pub notes: Option<String>,
-    pub created_at: String,
-    pub archived: Option<i64>,
-    pub archived_at: Option<String>,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AuditLog {
     pub id: i64,
     pub admin_id: Option<i64>,
@@ -296,6 +238,7 @@ pub struct AuditLog {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct InventoryReport {
     pub total_parts: i64,
     pub total_stock_in: i64,
@@ -306,6 +249,7 @@ pub struct InventoryReport {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct MechanicReport {
     pub total_repairs: i64,
     pub completed_repairs: i64,
@@ -314,6 +258,7 @@ pub struct MechanicReport {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct MechanicStat {
     pub mechanic_id: i64,
     pub mechanic_name: String,
@@ -322,6 +267,7 @@ pub struct MechanicStat {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CashAdvanceReport {
     pub total_issued: f64,
     pub total_repaid: f64,
@@ -330,6 +276,7 @@ pub struct CashAdvanceReport {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CashAdvanceWithDriver {
     pub id: i64,
     pub driver_name: String,
@@ -341,6 +288,7 @@ pub struct CashAdvanceWithDriver {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct FinancialReport {
     pub total_inventory_expense: f64,
     pub total_repair_expense: f64,
@@ -350,6 +298,7 @@ pub struct FinancialReport {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct MonthlyExpense {
     pub month: String,
     pub inventory: f64,
@@ -358,6 +307,7 @@ pub struct MonthlyExpense {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct EnhancedDashboardStats {
     pub total_parts: i64,
     pub total_vehicles: i64,
@@ -370,9 +320,12 @@ pub struct EnhancedDashboardStats {
     pub total_admins: i64,
     pub recent_activities: Vec<AuditLog>,
     pub stock_trend: Vec<StockTrend>,
+    pub upcoming_stnk: Vec<VehicleExpiry>,
+    pub upcoming_kir: Vec<VehicleExpiry>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct StockTrend {
     pub month: String,
     pub stock_in: i64,
@@ -380,6 +333,7 @@ pub struct StockTrend {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PurchaseOrder {
     pub id: i64,
     pub supplier_id: i64,
@@ -394,28 +348,21 @@ pub struct PurchaseOrder {
     pub approval_date: Option<String>,
     pub archived: Option<i64>,
     pub archived_at: Option<String>,
+    pub store_name: Option<String>,
+    pub transfer_proof_path: Option<String>,
+    pub item_name: Option<String>,
+    pub total_qty: Option<i64>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PurchaseOrderItem {
     pub id: i64,
     pub po_id: i64,
     pub part_id: i64,
+    pub item_name: Option<String>,
     pub qty: i64,
     pub price: f64,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-pub struct Reminder {
-    pub id: i64,
-    pub title: String,
-    pub description: Option<String>,
-    pub remind_at: String,
-    pub remind_type: String,
-    pub related_entity: Option<String>,
-    pub related_id: Option<i64>,
-    pub done: bool,
-    pub created_at: String,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -426,6 +373,7 @@ pub struct AdminInfo {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Approval {
     pub id: i64,
     pub entity_type: String,
@@ -440,6 +388,7 @@ pub struct Approval {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ExpenseRequest {
     pub id: i64,
     pub title: String,
@@ -461,6 +410,7 @@ pub struct ExpenseRequest {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ExpensePayment {
     pub id: i64,
     pub expense_id: i64,
@@ -471,6 +421,7 @@ pub struct ExpensePayment {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SupplierInvoiceAttachment {
     pub id: i64,
     pub invoice_number: String,
@@ -496,6 +447,7 @@ pub struct SupplierInvoiceAttachment {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SupplierPayment {
     pub id: i64,
     pub invoice_id: i64,
@@ -508,6 +460,7 @@ pub struct SupplierPayment {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct InvoiceComplianceReport {
     pub total_attached: i64,
     pub total_missing: i64,
@@ -516,6 +469,7 @@ pub struct InvoiceComplianceReport {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SupplierInvoiceStat {
     pub supplier_id: i64,
     pub supplier_name: String,
@@ -525,6 +479,7 @@ pub struct SupplierInvoiceStat {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct OwnerDashboardStats {
     pub total_expenses_this_month: f64,
     pub total_expenses_this_year: f64,
@@ -541,6 +496,7 @@ pub struct OwnerDashboardStats {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TopVehicleCost {
     pub vehicle_id: i64,
     pub plate: String,
@@ -549,6 +505,7 @@ pub struct TopVehicleCost {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TopSparePart {
     pub part_id: i64,
     pub part_name: String,
@@ -556,6 +513,7 @@ pub struct TopSparePart {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct VehicleExpiry {
     pub vehicle_id: i64,
     pub plate: String,
@@ -564,6 +522,7 @@ pub struct VehicleExpiry {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct RepairSummary {
     pub id: i64,
     pub vehicle_id: i64,
@@ -575,6 +534,7 @@ pub struct RepairSummary {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct VehicleCostReport {
     pub vehicle_id: i64,
     pub plate: String,
@@ -583,6 +543,7 @@ pub struct VehicleCostReport {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SupplierReport {
     pub total_orders: i64,
     pub total_spent: f64,
@@ -591,6 +552,7 @@ pub struct SupplierReport {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SupplierStat {
     pub supplier_id: i64,
     pub supplier_name: String,
@@ -599,6 +561,7 @@ pub struct SupplierStat {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DriverReport {
     pub driver_id: i64,
     pub driver_name: String,
@@ -611,6 +574,7 @@ pub struct DriverReport {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TravelPermitWithDriver {
     pub id: i64,
     pub driver_id: i64,
@@ -631,6 +595,7 @@ pub struct TravelPermitWithDriver {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TravelMoneyWithDetails {
     pub id: i64,
     pub travel_permit_id: Option<i64>,
@@ -654,6 +619,7 @@ pub struct TravelMoneyWithDetails {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TravelMoneyInstallment {
     pub id: i64,
     pub travel_money_id: i64,

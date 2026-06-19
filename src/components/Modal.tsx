@@ -11,7 +11,9 @@ interface ModalProps {
 
 export default function Modal({ open, title, onClose, children, closable = true }: ModalProps) {
   const onCloseRef = useRef(onClose);
-  useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!open) return;
@@ -31,7 +33,12 @@ export default function Modal({ open, title, onClose, children, closable = true 
   if (!open) return null;
 
   return (
-    <div className="modal-overlay" onClick={(e) => { if (closable && e.target === e.currentTarget) onClose(); }}>
+    <div
+      className="modal-overlay"
+      onClick={(e) => {
+        if (closable && e.target === e.currentTarget) onClose();
+      }}
+    >
       <div className="modal-container">
         <div className="modal-header">
           <h3 style={{ margin: 0, fontSize: "1.25rem", fontWeight: 700 }}>{title}</h3>
@@ -41,9 +48,7 @@ export default function Modal({ open, title, onClose, children, closable = true 
             </button>
           )}
         </div>
-        <div className="modal-body compact-scroll">
-          {children}
-        </div>
+        <div className="modal-body compact-scroll">{children}</div>
       </div>
     </div>
   );

@@ -9,11 +9,11 @@ interface Part {
   name: string;
   sku: string | null;
   qty: number;
-  min_qty: number;
+  minQty: number;
   unit: string;
 }
 
-const emptyForm = { name: "", sku: "", qty: 0, min_qty: 0, unit: "pcs" };
+const emptyForm = { name: "", sku: "", qty: 0, minQty: 0, unit: "pcs" };
 
 export default function Inventory() {
   const [parts, setParts] = useState<Part[]>([]);
@@ -24,18 +24,41 @@ export default function Inventory() {
   const [stockForm, setStockForm] = useState({ qty: 1, reason: "" });
   const confirm = useConfirm();
 
-  const load = () => { invoke<Part[]>("get_parts").then(setParts).catch(console.error); };
+  const load = () => {
+    invoke<Part[]>("get_parts").then(setParts).catch(console.error);
+  };
   useEffect(load, []);
 
-  const openAdd = () => { setEdit(null); setForm(emptyForm); setShowPart(true); };
-  const openEdit = (p: Part) => { setEdit(p); setForm({ name: p.name, sku: p.sku || "", qty: p.qty, min_qty: p.min_qty, unit: p.unit }); setShowPart(true); };
+  const openAdd = () => {
+    setEdit(null);
+    setForm(emptyForm);
+    setShowPart(true);
+  };
+  const openEdit = (p: Part) => {
+    setEdit(p);
+    setForm({ name: p.name, sku: p.sku || "", qty: p.qty, minQty: p.minQty, unit: p.unit });
+    setShowPart(true);
+  };
 
   const savePart = async () => {
     try {
       if (edit) {
-        await invoke("update_part", { id: edit.id, name: form.name, sku: form.sku || null, qty: form.qty, minQty: form.min_qty, unit: form.unit });
+        await invoke("update_part", {
+          id: edit.id,
+          name: form.name,
+          sku: form.sku || null,
+          qty: form.qty,
+          minQty: form.minQty,
+          unit: form.unit,
+        });
       } else {
-        await invoke("add_part", { name: form.name, sku: form.sku || null, qty: form.qty, minQty: form.min_qty, unit: form.unit });
+        await invoke("add_part", {
+          name: form.name,
+          sku: form.sku || null,
+          qty: form.qty,
+          minQty: form.minQty,
+          unit: form.unit,
+        });
       }
       setShowPart(false);
       load();
@@ -58,14 +81,24 @@ export default function Inventory() {
     if (!showStock) return;
     try {
       if (showStock.type === "masuk") {
-        await invoke("stock_in", { partId: showStock.part.id, qty: stockForm.qty, reason: stockForm.reason || null });
+        await invoke("stock_in", {
+          partId: showStock.part.id,
+          qty: stockForm.qty,
+          reason: stockForm.reason || null,
+        });
       } else {
-        await invoke("stock_out", { partId: showStock.part.id, qty: stockForm.qty, reason: stockForm.reason || null });
+        await invoke("stock_out", {
+          partId: showStock.part.id,
+          qty: stockForm.qty,
+          reason: stockForm.reason || null,
+        });
       }
       setShowStock(null);
       setStockForm({ qty: 1, reason: "" });
       load();
-    } catch (e) { alert("Gagal: " + e); }
+    } catch (e) {
+      alert("Gagal: " + e);
+    }
   };
 
   return (
@@ -103,21 +136,53 @@ export default function Inventory() {
               ) : (
                 parts.map((p) => (
                   <tr key={p.id}>
-                    <td><strong>{p.name}</strong></td>
+                    <td>
+                      <strong>{p.name}</strong>
+                    </td>
                     <td style={{ color: "var(--text-muted)" }}>{p.sku || "—"}</td>
                     <td>
-                      <span className={`badge ${p.qty < p.min_qty ? "badge-danger" : "badge-success"}`}>
+                      <span
+                        className={`badge ${p.qty < p.minQty ? "badge-danger" : "badge-success"}`}
+                      >
                         {p.qty}
                       </span>
                     </td>
-                    <td>{p.min_qty}</td>
+                    <td>{p.minQty}</td>
                     <td>{p.unit}</td>
                     <td>
                       <div style={{ display: "flex", gap: 2 }}>
-                        <button className="btn btn-outline btn-sm" style={{ borderColor: "var(--success)", color: "var(--success)" }} onClick={() => { setShowStock({ part: p, type: "masuk" }); setStockForm({ qty: 1, reason: "" }); }} title="Masuk">+</button>
-                        <button className="btn btn-outline btn-sm" style={{ borderColor: "var(--warning)", color: "var(--warning)" }} onClick={() => { setShowStock({ part: p, type: "keluar" }); setStockForm({ qty: 1, reason: "" }); }} title="Keluar">-</button>
-                        <button className="btn btn-ghost btn-sm" onClick={() => openEdit(p)}>Edit</button>
-                        <button className="btn btn-ghost btn-sm" style={{ color: "var(--danger)" }} onClick={() => remove(p.id)}>Hapus</button>
+                        <button
+                          className="btn btn-outline btn-sm"
+                          style={{ borderColor: "var(--success)", color: "var(--success)" }}
+                          onClick={() => {
+                            setShowStock({ part: p, type: "masuk" });
+                            setStockForm({ qty: 1, reason: "" });
+                          }}
+                          title="Masuk"
+                        >
+                          +
+                        </button>
+                        <button
+                          className="btn btn-outline btn-sm"
+                          style={{ borderColor: "var(--warning)", color: "var(--warning)" }}
+                          onClick={() => {
+                            setShowStock({ part: p, type: "keluar" });
+                            setStockForm({ qty: 1, reason: "" });
+                          }}
+                          title="Keluar"
+                        >
+                          -
+                        </button>
+                        <button className="btn btn-ghost btn-sm" onClick={() => openEdit(p)}>
+                          Edit
+                        </button>
+                        <button
+                          className="btn btn-ghost btn-sm"
+                          style={{ color: "var(--danger)" }}
+                          onClick={() => remove(p.id)}
+                        >
+                          Hapus
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -128,25 +193,47 @@ export default function Inventory() {
         </div>
       </div>
 
-      <Modal open={showPart} title={edit ? "Edit Part" : "Tambah Part"} onClose={() => setShowPart(false)}>
+      <Modal
+        open={showPart}
+        title={edit ? "Edit Part" : "Tambah Part"}
+        onClose={() => setShowPart(false)}
+      >
         <div className="form-row">
           <div className="form-group">
             <label>Nama Part *</label>
-            <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Oli Mesin" />
+            <input
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              placeholder="Oli Mesin"
+            />
           </div>
           <div className="form-group">
             <label>SKU</label>
-            <input value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value })} placeholder="OLI-001" />
+            <input
+              value={form.sku}
+              onChange={(e) => setForm({ ...form, sku: e.target.value })}
+              placeholder="OLI-001"
+            />
           </div>
         </div>
         <div className="form-row">
           <div className="form-group">
             <label>Stok Awal</label>
-            <input type="number" value={form.qty} onChange={(e) => setForm({ ...form, qty: +e.target.value })} />
+            <input
+              type="number"
+              min={0}
+              value={form.qty}
+              onChange={(e) => setForm({ ...form, qty: Math.max(0, +e.target.value) })}
+            />
           </div>
           <div className="form-group">
             <label>Min Stok</label>
-            <input type="number" value={form.min_qty} onChange={(e) => setForm({ ...form, min_qty: +e.target.value })} />
+            <input
+              type="number"
+              min={0}
+              value={form.minQty}
+              onChange={(e) => setForm({ ...form, minQty: Math.max(0, +e.target.value) })}
+            />
           </div>
           <div className="form-group">
             <label>Satuan</label>
@@ -160,8 +247,12 @@ export default function Inventory() {
           </div>
         </div>
         <div className="modal-actions">
-          <button className="btn btn-outline" onClick={() => setShowPart(false)}>Batal</button>
-          <button className="btn btn-primary" onClick={savePart}>{edit ? "Simpan" : "Tambah"}</button>
+          <button className="btn btn-outline" onClick={() => setShowPart(false)}>
+            Batal
+          </button>
+          <button className="btn btn-primary" onClick={savePart}>
+            {edit ? "Simpan" : "Tambah"}
+          </button>
         </div>
       </Modal>
 
@@ -172,15 +263,31 @@ export default function Inventory() {
       >
         <div className="form-group">
           <label>Jumlah</label>
-          <input type="number" min={1} value={stockForm.qty} onChange={(e) => setStockForm({ ...stockForm, qty: +e.target.value })} />
+          <input
+            type="number"
+            min={1}
+            value={stockForm.qty}
+            onChange={(e) => setStockForm({ ...stockForm, qty: +e.target.value })}
+          />
         </div>
         <div className="form-group">
           <label>Alasan</label>
-          <input value={stockForm.reason} onChange={(e) => setStockForm({ ...stockForm, reason: e.target.value })} placeholder={showStock?.type === "masuk" ? "Pembelian dari supplier" : "Pemakaian kendaraan"} />
+          <input
+            value={stockForm.reason}
+            onChange={(e) => setStockForm({ ...stockForm, reason: e.target.value })}
+            placeholder={
+              showStock?.type === "masuk" ? "Pembelian dari supplier" : "Pemakaian kendaraan"
+            }
+          />
         </div>
         <div className="modal-actions">
-          <button className="btn btn-outline" onClick={() => setShowStock(null)}>Batal</button>
-          <button className={`btn ${showStock?.type === "masuk" ? "btn-success" : "btn-warning"}`} onClick={saveStock}>
+          <button className="btn btn-outline" onClick={() => setShowStock(null)}>
+            Batal
+          </button>
+          <button
+            className={`btn ${showStock?.type === "masuk" ? "btn-success" : "btn-warning"}`}
+            onClick={saveStock}
+          >
             {showStock?.type === "masuk" ? "Masuk" : "Keluar"}
           </button>
         </div>
