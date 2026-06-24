@@ -75,14 +75,14 @@ body {
     sans-serif;
   background: var(--bg);
   color: var(--text-primary);
-  overflow: hidden;
+  overflow: auto;
   -webkit-font-smoothing: antialiased;
 }
 
 .app-layout {
   display: flex;
   height: 100vh;
-  width: 100vw;
+  width: 100%;
   background: var(--bg);
 }
 
